@@ -1,0 +1,30 @@
+# Insider-window registry (GAP-1)
+#
+# Human-maintained registry of insider windows (periods during which insiders
+# have material non-public information) for known securities. The compliance
+# agent consults this registry via InsiderRegistry to flag synthesis that
+# references securities currently in an insider window.
+#
+# Schema (per record):
+#   ticker:        Stock ticker (case-insensitive, stored uppercased)
+#   window_start:  YYYY-MM-DD — start of the insider window (inclusive)
+#   window_end:    YYYY-MM-DD — end of the insider window (inclusive)
+#   reason:        Human-readable reason for the window
+#   source:        Who set this window (compliance_officer, SEC filing, etc.)
+#
+# Add new windows as needed. The compliance officer maintains this file.
+
+windows:
+  # Sample entry — pre-earnings quiet period
+  - ticker: AAPL
+    window_start: 2026-03-15
+    window_end: 2026-04-25
+    reason: "pre-earnings quiet period (Q1 2026)"
+    source: "compliance_officer"
+
+  # Sample entry — pending M&A announcement
+  - ticker: GOOGL
+    window_start: 2026-05-01
+    window_end: 2026-06-15
+    reason: "pending material announcement"
+    source: "compliance_officer"

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>示例结果 — ICM Marcus</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="landing.html" class="back-link">← 返回</a>
+            <h1>示例结果</h1>
+        </header>
+        <div class="card">
+            <p>以下是预先生成的示例分析结果：</p>
+            <div id="demo-list">加载中...</div>
+        </div>
+        <div class="disclaimer">
+            <strong>⚠️ 非投资建议</strong>
+            <p>示例数据仅用于演示功能，不构成任何投资建议。</p>
+        </div>
+    </div>
+    <script>
+        // XSS defense — escape untrusted fields before innerHTML assignment.
+        // Matches the escapeHtml() helpers used in viewer.js and wiki.js so
+        // the whole frontend shares one escaping contract.
+        function escapeHtml(str) {
+            if (str == null) return '';
+            return String(str)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+        // Result IDs must match the server's SLUG_RE (see server.js) before
+        // being placed in an href — defense-in-depth against attribute
+        // breakout from a tampered API response.
+        const ID_RE = /^[a-zA-Z0-9_-]+$/;
+
+        fetch('/api/demo-results')
+            .then(r => r.json())
+            .then(results => {
+                const list = document.getElementById('demo-list');
+                if (!Array.isArray(results) || results.length === 0) {
+                    list.innerHTML = '<p>暂无示例。运行 <code>node seed_demo.js</code> 生成。</p>';
+                    return;
+                }
+                list.innerHTML = results.map(r => {
+                    // Skip items with malformed IDs rather than rendering a
+                    // broken / injectable link.
+                    if (!r || !ID_RE.test(String(r.id))) return '';
+                    const id = escapeHtml(r.id);
+                    const question = escapeHtml(r.question || '示例结果');
+                    const pdfName = escapeHtml(r.pdf_name || '—');
+                    const createdAt = escapeHtml(r.created_at || '—');
+                    return `
+                        <div class="demo-item">
+                            <h3><a href="/result/${id}">${question}</a></h3>
+                            <p class="muted">研报：${pdfName} | 时间：${createdAt}</p>
+                        </div>`;
+                }).join('');
+            })
+            .catch(err => {
+                const msg = escapeHtml((err && err.message) || '未知错误');
+                document.getElementById('demo-list').innerHTML = `<p class="error">加载失败：${msg}</p>`;
+            });
+    </script>
+</body>
+</html>

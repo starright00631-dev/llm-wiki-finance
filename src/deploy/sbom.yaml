@@ -1,0 +1,126 @@
+# sbom.yaml — AI Software Bill of Materials (AI-SBOM)
+#
+# Static manifest of AI/ML components in the FinWiki pipeline. Per proposal
+# §build-b5: all inference runs inside the financial-institution intranet
+# (Ollama sibling container). No external runtime dependencies beyond the
+# declared key_deps.
+#
+# This file is the AI-SBOM. It is consumed by:
+#   - Deployment audits (component inventory + supply-chain provenance)
+#   - Compliance reviews (model inventory + data-routing boundaries)
+#   - The healthcheck (model availability probe targets)
+
+version: "1.1"
+generated: "2026-06-26"
+# v4 Build 4 + Build 5: regulation_authority_registry + insider_registry
+# added as compliance-config layer (see compliance_config section below).
+
+# ── Models ───────────────────────────────────────────────────────────────────
+# Source of truth: src/config/agents.yaml (llm_routing.providers).
+# Each model lists its provider, routing key, env var holding the API key,
+# and the agents that use it.
+models:
+  - name: llama-3.3-70b-versatile
+    provider: groq
+    routing: default
+    env_key: GROQ_API_KEY
+    use_case: "Fast iteration, non-sensitive synthesis (coordinator, market_analyst, data_agent)"
+    agents: [coordinator, market_analyst, data_agent]
+
+  - name: qwen2.5:7b
+    provider: ollama
+    routing: sensitive_data
+    base_url: http://localhost:11434/v1
+    env_key: OLLAMA_API_KEY
+    use_case: "Local inference for sensitive / PII-adjacent data (risk_assessor positions)"
+    agents: [risk_assessor]
+    notes: "Runs in the Ollama sibling container — model weights and inference stay inside the intranet."
+
+  - name: gpt-4o
+    provider: openai
+    routing: quality_synthesis
+    env_key: OPENAI_API_KEY
+    use_case: "Quality-critical synthesis (research_analyst final synthesis, compiler semantic pass)"
+    agents: [research_analyst, compiler]
+
+# ── Framework ────────────────────────────────────────────────────────────────
+framework:
+  language: python
+  version: "3.11"
+  base_image: python:3.11-slim
+  key_deps:
+    - apscheduler      # pipeline scheduler (cron + interval jobs)
+    - watchdog          # inbox/ filesystem observer
+    - yfinance          # hard-numbers adapter (SEC filings)
+    - exa-py            # transcript/news search adapter
+    - groq             # Groq cloud LLM client (default routing)
+  no_external_runtime_deps: true
+  fine_tuning: none   # No fine-tuning performed — all models used off-the-shelf (proposal §build-b5)
+  notes: >
+    The pipeline is pure-stdlib except for the five key_deps above. The
+    compliance gate (pipeline/compliance_gate.py) is zero-dependency
+    (re, json, hashlib, uuid, datetime, collections) to minimize the
+    security-boundary attack surface. Agent orchestration uses stdlib
+    asyncio — no LangGraph.
+
+# ── Pruned components ────────────────────────────────────────────────────────
+# The following were evaluated and pruned per the 零依赖 (zero-dependency)
+# principle and the intranet-only deployment constraint. They are listed here
+# for supply-chain transparency.
+#
+# NOTE (Build 5 stale-fix): the user has since fetched the deps/ directory
+# for offline reference (vendor snapshot). The PRUNED status below refers to
+# runtime / Dockerfile / pip-install footprint — the deps/ directory itself
+# is not on the runtime PYTHONPATH and is not bundled into the image. Treat
+# the vendored deps/ as a source-of-truth mirror for human inspection only.
+pruned:
+  - component: duckdb
+    reason: >
+      Removed from the Dockerfile. The JSONL audit-log filter
+      (filter_audit_log in compliance_gate.py) replaces structured-query
+      needs for the minus-test. The deps/duckdb vendored directory is
+      not on PYTHONPATH and is not bundled into the runtime image.
+  - component: elasticsearch
+    reason: >
+      Not adopted. Full-text search over wiki/ markdown uses stdlib keyword
+      scan (Orchestrator._tool_query_wiki). No external search index.
+  - component: langgraph
+    reason: >
+      Not adopted. Agent orchestration uses stdlib asyncio
+      (see ARCHITECTURE_BUILD2_BUILD3.md for the justification).
+
+# ── Compliance config layer (v4 Build 3 + Build 4) ─────────────────────────
+# Human-maintained YAML registries consulted by the compliance_agent at the
+# gate. These are NOT runtime deps — they are config artifacts edited by the
+# compliance officer. They ship inside the image at /app/src/config/.
+compliance_config:
+  - file: src/config/insider_registry.yaml
+    purpose: >
+      GAP-1: registry of insider windows for MNPI checks. The compliance
+      agent's _check_insider_timeline consults this to flag sources whose
+      ticker + disclosed date fall inside a registered insider window.
+    cadence: human-edited (no auto-refresh)
+  - file: src/config/regulation_authority_registry.yaml
+    purpose: >
+      GAP-2: registry of regulatory authorities and per-authority review
+      cadences. The compliance agent's _check_regulation_freshness consults
+      this to apply per-authority staleness thresholds (CSRC=180d, SEC=365d)
+      and per-authority block_on_stale policy.
+    cadence: human-edited (no auto-refresh)
+
+# ── Deployment topology ──────────────────────────────────────────────────────
+deployment:
+  container: finwiki-pipeline
+  base_image: python:3.11-slim
+  sibling_containers:
+    - name: ollama
+      purpose: "Local LLM inference (qwen2.5:7b) — keeps model weights and inference inside the intranet"
+      config: src/deploy/ollama_config.yaml
+  volumes:
+    - /app/wiki       # wiki data (raw/, wiki/, cache/, logs/)
+    - /app/raw        # immutable raw sources
+    - /app/cache      # dedup hashes + semantic cache
+    - /app/logs       # compliance audit + agent communication logs
+    - /app/inbox      # watchdog-monitored drop zone
+  healthcheck: src/deploy/healthcheck.py
+  entrypoint: "from pipeline.scheduler import build_default_scheduler"

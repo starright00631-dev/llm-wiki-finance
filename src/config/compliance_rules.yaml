@@ -1,0 +1,91 @@
+# compliance_rules.yaml — 合规门控规则 (Compliance Gate Rules)
+#
+# Defines the three rule classes for proposal §build-b1:
+#   拦截规则 (interception) — personal data is BLOCKED before entering raw/
+#   脱敏规则 (masking)      — sensitive data is masked in place
+#   标注规则 (annotation)   — masked spans are annotated with [REDACTED:kind]
+#
+# This file is documentation + the source of truth for the rule table. The
+# ComplianceGate class in src/pipeline/compliance_gate.py ships compiled regex
+# patterns that match these rules; editing this file documents intent. A future
+# iteration may load these patterns dynamically (PyYAML-free parser already
+# exists in ingest._load_yaml for the flat key:value form).
+#
+# Personal data leakage tolerance = 0. Any intercept is logged to
+# logs/compliance_audit.jsonl and the candidate NEVER reaches raw/.
+
+# ── 拦截规则 (Interception — block before raw/) ──────────────────────────────
+interception:
+  # 身份证号 (Chinese Resident ID): 18 chars, last may be X.
+  # 110101199003071234  ->  region(6) + birth(8) + seq(3) + check(1)
+  - kind: id_card
+    tier: personal
+    pattern: '(?<!\d)([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?!\d)'
+    action: intercept
+    description: "Chinese Resident ID card — personal data, blocked"
+
+  # 银行卡号 (bank card): 16-19 digits starting 3-6.
+  - kind: bank_card
+    tier: personal
+    pattern: '(?<!\d)([3-6]\d{15,18})(?!\d)'
+    action: intercept
+    description: "Bank card number — personal data, blocked"
+
+# ── 脱敏规则 (Masking — replace PII, keep content) ───────────────────────────
+masking:
+  # 手机号 (mobile phone): 11 digits, starts 1[3-9].
+  - kind: mobile
+    tier: sensitive
+    pattern: '(?<!\d)(1[3-9]\d{9})(?!\d)'
+    action: mask
+    mask_keep: 2
+    description: "Mobile phone — masked to 13********8 form"
+
+  # Email — masked in place.
+  - kind: email
+    tier: sensitive
+    pattern: '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}'
+    action: mask
+    description: "Email address — replaced with [REDACTED:email]"
+
+# ── 标注规则 (Annotation — token inserted at masked span) ────────────────────
+annotation:
+  token_format: "[REDACTED:{kind}]"
+  examples:
+    mobile: "[REDACTED:mobile]"
+    email: "[REDACTED:email]"
+
+# ── 敏感关键词 (Sensitive Keywords — mask in place) ──────────────────────────
+# Financial-regulatory sensitive terms. These are MASKED (action=mask,
+# tier=sensitive) — the content enters raw/ with the sensitive span replaced
+# by [REDACTED:sensitive_keyword]. Keyword hits do NOT trigger an intercept;
+# they are masked, not blocked.
+#
+# NOTE: LLM-assisted classification of narrative sensitive context (content
+# the keyword list cannot decide) is descoped for the minus-test. See
+# KNOWN_GAPS.md GAP-3 for the rationale and remediation path. This keyword
+# list is the rule-based floor; the LLM classifier hook in
+# ComplianceGate(llm_classifier=...) is the unwired ceiling.
+sensitive_keywords:
+  - 内幕信息
+  - 未公开信息
+  - 重大未披露信息
+  - 老鼠仓
+  - 操纵市场
+  - 内幕交易
+  - 未发布财报
+  - 提前知悉
+
+# ── LLM-assisted classification (optional) ───────────────────────────────────
+# When an LLM classifier is wired into ComplianceGate, it runs AFTER the regex
+# pass and may upgrade public -> sensitive for narrative content the regex
+# engine cannot decide. It NEVER sees text that already triggered an intercept
+# (raw PII is never sent to any LLM).
+llm_classification:
+  enabled: false
+  # When enabled, sensitive-narrative detection runs on the LOCAL Ollama LLM
+  # (deploy/ollama_config.yaml) — never on a cloud LLM, to keep all data
+  # inside the financial-institution intranet per proposal §build-b5.
+  provider: ollama
+  model: qwen2.5:7b
+  prompt_hint: "Classify the following financial text as public or sensitive. Sensitive = contains personal identifiers, account numbers, or non-public material information."

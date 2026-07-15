@@ -1,0 +1,98 @@
+/* ============================================================
+   ICM Marcus — Global Shared Styles
+   ------------------------------------------------------------
+   Page transition overlay, scrollbar, selection, focus ring.
+   Loaded alongside design.css on all pages.
+   Single light theme (Editorial × Swiss Grid). No dark theme.
+   ============================================================ */
+
+/* ============================================================
+   1. Page Transition Overlay (subtle fade)
+   ============================================================ */
+#page-transition {
+    position: fixed;
+    inset: 0;
+    background: var(--paper);
+    z-index: 9999;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--m-slow, 200ms) ease;
+}
+#page-transition.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* Subtle body fade-in on initial load */
+body {
+    animation: bodyFadeIn 200ms ease both;
+}
+@keyframes bodyFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+/* ============================================================
+   2. Scrollbar Styling (WebKit + Firefox)
+   ============================================================ */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-strong) transparent;
+}
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: var(--rule-strong);
+    border-radius: 4px;
+    transition: background 150ms ease;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-2);
+}
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* ============================================================
+   3. Selection Styling (claret tint)
+   ============================================================ */
+::selection {
+    background: rgba(153, 15, 61, 0.18);
+    color: var(--ink);
+}
+::-moz-selection {
+    background: rgba(153, 15, 61, 0.18);
+    color: var(--ink);
+}
+
+/* ============================================================
+   4. Focus Ring (claret)
+   ============================================================ */
+*:focus-visible {
+    outline: 2px solid var(--claret);
+    outline-offset: 2px;
+    border-radius: var(--r-button, 3px);
+}
+
+/* ============================================================
+   5. Reduced Motion
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    #page-transition {
+        display: none !important;
+    }
+    body {
+        animation: none !important;
+    }
+}

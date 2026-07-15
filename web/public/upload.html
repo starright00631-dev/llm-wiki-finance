@@ -1,0 +1,1826 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FFF1E5">
+    <title>摄入知识 — ICM Marcus</title>
+    <meta name="description" content="摄入 PDF、URL 或文本到知识库，ICM Marcus 编译带 12 门审计与 4 遍审计的引用答案">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="design.css">
+    <link rel="stylesheet" href="global.css">
+    <style>
+        /* ============================================================
+           Editorial × Swiss Grid — page-specific tokens (with fallbacks).
+           These override the dark-theme defaults from design.css on this
+           page only. Defined inline so the page renders correctly even
+           if design.css has not yet been migrated.
+           ============================================================ */
+        :root {
+            --paper: #FFF1E5;
+            --paper-2: #F8E4D0;
+            --paper-3: #F2D8BC;
+            --ink: #1A1A1A;
+            --ink-2: #333333;
+            --ink-3: #555555;
+            --ink-muted: #6B6B6B;
+            --rule: #D8C9B4;
+            --rule-strong: #B89F7E;
+            --claret: #990F3D;
+            --claret-2: #7A0C30;
+            --claret-soft: rgba(153, 15, 61, 0.08);
+            --forest: #0F5132;
+            --forest-soft: rgba(15, 81, 50, 0.10);
+            --amber: #8B5A00;
+            --amber-soft: rgba(139, 90, 0, 0.10);
+            --surface: #FFFFFF;
+            --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+            --font-serif: "Source Serif 4", Georgia, serif;
+            --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            --font-mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+            --r-card: 4px;
+            --r-input: 3px;
+            --r-pill: 999px;
+        }
+
+        html, body { background: var(--paper); color: var(--ink); }
+        body {
+            font-family: var(--font-ui);
+            font-size: 16px;
+            line-height: 1.55;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            min-height: 100vh;
+            background-image: none;
+        }
+        a { color: var(--claret); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        ::selection { background: var(--claret); color: #fff; }
+        *:focus-visible { outline: 2px solid var(--claret); outline-offset: 2px; border-radius: 3px; }
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-track { background: var(--paper); }
+        ::-webkit-scrollbar-thumb { background: var(--rule-strong); border-radius: 5px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--claret); }
+
+        /* ============================================================
+           Layout
+           ============================================================ */
+        .page {
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 0 20px 80px;
+            position: relative;
+            z-index: 1;
+        }
+        @media (min-width: 768px) { .page { padding: 0 24px 96px; } }
+
+        /* ============================================================
+           Topbar
+           ============================================================ */
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: var(--paper);
+            border-bottom: 1px solid var(--rule);
+        }
+        .topbar-inner {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        @media (min-width: 768px) { .topbar-inner { padding: 16px 24px; } }
+        .topbar-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+        }
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            color: var(--ink-3);
+            padding: 6px 0;
+            transition: color 0.15s;
+            white-space: nowrap;
+        }
+        .back-link:hover { color: var(--claret); text-decoration: none; }
+        .topbar-title {
+            font-family: var(--font-display);
+            font-size: 1.0625rem;
+            font-weight: 600;
+            color: var(--ink);
+            letter-spacing: -0.01em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .topbar-right { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+        .llm-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 11px;
+            font-family: var(--font-mono);
+            font-size: 0.6875rem;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--ink-3);
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            border-radius: var(--r-pill);
+            white-space: nowrap;
+        }
+        .llm-badge .dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: currentColor;
+        }
+        .llm-badge.mock { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); }
+        .llm-badge.live { color: var(--forest); border-color: var(--forest); background: var(--forest-soft); }
+
+        /* ============================================================
+           Hero
+           ============================================================ */
+        .hero {
+            padding: 40px 0 28px;
+            border-bottom: 1px solid var(--rule);
+            margin-bottom: 32px;
+        }
+        .hero-eyebrow {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.6875rem;
+            font-weight: 500;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--claret);
+            margin-bottom: 14px;
+        }
+        .hero h1 {
+            font-family: var(--font-display);
+            font-size: 2.5rem;
+            font-weight: 500;
+            letter-spacing: -0.02em;
+            line-height: 1.1;
+            color: var(--ink);
+            margin: 0 0 14px;
+        }
+        @media (min-width: 768px) { .hero h1 { font-size: 2.75rem; } }
+        .hero-subtitle {
+            font-family: var(--font-serif);
+            font-size: 1.0625rem;
+            line-height: 1.6;
+            color: var(--ink-3);
+            max-width: 36em;
+            margin: 0;
+        }
+
+        /* ============================================================
+           Tab bar
+           ============================================================ */
+        .tabs {
+            display: flex;
+            gap: 0;
+            border-bottom: 1px solid var(--rule-strong);
+            margin-bottom: 28px;
+        }
+        .tab {
+            flex: 1;
+            padding: 12px 8px;
+            font-family: var(--font-ui);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: var(--ink-muted);
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            cursor: pointer;
+            transition: color 0.15s, border-color 0.15s;
+            text-align: center;
+            margin-bottom: -1px;
+        }
+        .tab:hover { color: var(--ink); }
+        .tab.active {
+            color: var(--claret);
+            border-bottom-color: var(--claret);
+        }
+        @media (min-width: 768px) { .tab { padding: 14px 16px; font-size: 0.875rem; } }
+
+        /* ============================================================
+           Card (form container)
+           ============================================================ */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            border-radius: var(--r-card);
+            padding: 28px 24px;
+        }
+        @media (min-width: 768px) { .card { padding: 32px 36px; } }
+
+        .field-label {
+            display: block;
+            font-family: var(--font-mono);
+            font-size: 0.6875rem;
+            font-weight: 500;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--ink-muted);
+            margin-bottom: 10px;
+        }
+        .field + .field { margin-top: 22px; }
+
+        .text-input,
+        .textarea-input,
+        .topic-input {
+            width: 100%;
+            padding: 11px 13px;
+            font-family: var(--font-ui);
+            font-size: 0.9375rem;
+            color: var(--ink);
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            border-radius: var(--r-input);
+            transition: border-color 0.15s, box-shadow 0.15s;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        .text-input::placeholder,
+        .textarea-input::placeholder,
+        .topic-input::placeholder { color: var(--ink-muted); }
+        .text-input:focus,
+        .textarea-input:focus,
+        .topic-input:focus {
+            outline: none;
+            border-color: var(--claret);
+            box-shadow: 0 0 0 3px var(--claret-soft);
+        }
+        .textarea-input { min-height: 110px; resize: vertical; line-height: 1.55; font-family: var(--font-serif); }
+        .textarea-input.large { min-height: 220px; }
+        .topic-input { font-family: var(--font-mono); font-size: 0.875rem; }
+        .field-hint {
+            margin-top: 8px;
+            font-size: 0.75rem;
+            color: var(--ink-muted);
+            line-height: 1.5;
+        }
+
+        /* ============================================================
+           Drag-drop zone — white surface, dashed rule-strong border
+           ============================================================ */
+        .drop-zone {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 48px 24px;
+            background: var(--surface);
+            border: 2px dashed var(--rule-strong);
+            border-radius: var(--r-card);
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+            text-align: center;
+            outline: none;
+        }
+        .drop-zone:hover { border-color: var(--claret); }
+        .drop-zone:focus-visible { border-color: var(--claret); box-shadow: 0 0 0 3px var(--claret-soft); }
+        .drop-zone.drag-over {
+            border-color: var(--claret);
+            background: var(--paper-2);
+        }
+        .drop-zone.has-file {
+            border-style: solid;
+            border-color: var(--forest);
+            background: var(--forest-soft);
+        }
+        .drop-empty { pointer-events: none; }
+        .drop-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px; height: 40px;
+            margin: 0 auto 14px;
+            color: var(--claret);
+        }
+        .drop-icon svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+        .drop-text {
+            font-family: var(--font-serif);
+            font-size: 1rem;
+            color: var(--ink);
+            margin-bottom: 4px;
+        }
+        .drop-link { color: var(--claret); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+        .drop-hint {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.04em;
+            margin-top: 8px;
+        }
+
+        .drop-selected {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+            text-align: left;
+        }
+        .file-icon {
+            flex-shrink: 0;
+            width: 40px; height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--forest);
+            background: var(--surface);
+            border: 1px solid var(--forest);
+            border-radius: var(--r-input);
+        }
+        .file-icon svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+        .file-meta { flex: 1; min-width: 0; }
+        .file-name {
+            font-family: var(--font-ui);
+            font-size: 0.9375rem;
+            font-weight: 600;
+            color: var(--ink);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
+        .file-size {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--ink-muted);
+            margin-top: 2px;
+        }
+        .file-remove {
+            flex-shrink: 0;
+            width: 28px; height: 28px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--claret);
+            background: transparent;
+            border: 1px solid var(--claret);
+            border-radius: var(--r-input);
+            cursor: pointer;
+            font-size: 0.875rem;
+            line-height: 1;
+            transition: background 0.15s, color 0.15s;
+        }
+        .file-remove:hover { background: var(--claret); color: #fff; }
+
+        /* ============================================================
+           Submit button — solid claret
+           ============================================================ */
+        .submit-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            margin-top: 28px;
+            padding: 14px 20px;
+            min-height: 48px;
+            font-family: var(--font-ui);
+            font-size: 0.9375rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: #fff;
+            background: var(--claret);
+            border: 1px solid var(--claret);
+            border-radius: var(--r-input);
+            cursor: pointer;
+            transition: background 0.15s, transform 0.05s;
+        }
+        .submit-btn:hover:not(:disabled) { background: var(--claret-2); border-color: var(--claret-2); }
+        .submit-btn:active:not(:disabled) { transform: translateY(1px); }
+        .submit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .submit-btn.loading { pointer-events: none; opacity: 0.85; }
+        .spinner {
+            width: 14px; height: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ============================================================
+           Pipeline visualization — static, mono captions, checkmarks
+           ============================================================ */
+        .pipeline-section {
+            margin-top: 40px;
+            padding-top: 32px;
+            border-top: 1px solid var(--rule);
+        }
+        .pipeline-eyebrow {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem;
+            font-weight: 500;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--claret);
+            margin-bottom: 8px;
+        }
+        .pipeline-title {
+            font-family: var(--font-display);
+            font-size: 1.25rem;
+            font-weight: 500;
+            color: var(--ink);
+            margin-bottom: 22px;
+            letter-spacing: -0.01em;
+        }
+        .pipeline {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 0;
+            border: 1px solid var(--rule-strong);
+            border-radius: var(--r-card);
+            background: var(--surface);
+            overflow: hidden;
+        }
+        .pipeline-step {
+            padding: 18px 8px 16px;
+            text-align: center;
+            border-right: 1px solid var(--rule);
+            position: relative;
+        }
+        .pipeline-step:last-child { border-right: none; }
+        .pipeline-step-num {
+            font-family: var(--font-mono);
+            font-size: 0.625rem;
+            font-weight: 500;
+            letter-spacing: 0.1em;
+            color: var(--ink-muted);
+            margin-bottom: 8px;
+        }
+        .pipeline-check {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px; height: 22px;
+            margin-bottom: 10px;
+            color: var(--claret);
+        }
+        .pipeline-check svg {
+            width: 100%; height: 100%;
+            stroke: currentColor; fill: none;
+            stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+        }
+        .pipeline-label {
+            font-family: var(--font-ui);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--ink);
+            line-height: 1.3;
+            margin-bottom: 4px;
+        }
+        .pipeline-caption {
+            font-family: var(--font-mono);
+            font-size: 0.625rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.03em;
+            line-height: 1.4;
+        }
+        @media (max-width: 640px) {
+            .pipeline { grid-template-columns: repeat(2, 1fr); }
+            .pipeline-step { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+            .pipeline-step:nth-child(2n) { border-right: none; }
+            .pipeline-step:nth-last-child(-n+2) { border-bottom: none; }
+        }
+
+        /* ============================================================
+           Domain rejection card — claret border celebration
+           ============================================================ */
+        .domain-card {
+            margin-top: 24px;
+            padding: 22px 24px;
+            background: var(--surface);
+            border: 1px solid var(--claret);
+            border-left: 4px solid var(--claret);
+            border-radius: var(--r-card);
+        }
+        .domain-card[hidden] { display: none; }
+        .domain-card-title {
+            font-family: var(--font-display);
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--claret);
+            margin-bottom: 8px;
+            letter-spacing: -0.01em;
+        }
+        .domain-card-body {
+            font-family: var(--font-serif);
+            font-size: 0.9375rem;
+            color: var(--ink-2);
+            line-height: 1.6;
+            margin-bottom: 16px;
+        }
+        .domain-card-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+        .btn-secondary {
+            padding: 9px 18px;
+            font-family: var(--font-ui);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--claret);
+            background: var(--surface);
+            border: 1px solid var(--claret);
+            border-radius: var(--r-input);
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s;
+        }
+        .btn-secondary:hover { background: var(--claret); color: #fff; }
+
+        /* ============================================================
+           Toast
+           ============================================================ */
+        .toast-container {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: calc(100% - 32px);
+            max-width: 380px;
+            pointer-events: none;
+        }
+        .toast {
+            pointer-events: auto;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 12px 14px;
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            border-left: 3px solid var(--claret);
+            border-radius: var(--r-input);
+            box-shadow: 0 8px 24px -8px rgba(0,0,0,0.18);
+            font-size: 0.875rem;
+            color: var(--ink);
+            animation: toastIn 0.25s ease-out both;
+        }
+        .toast.leaving { animation: toastOut 0.2s ease forwards; }
+        .toast.error { border-left-color: var(--claret); }
+        .toast.success { border-left-color: var(--forest); }
+        .toast.warning { border-left-color: var(--amber); }
+        .toast-icon { flex-shrink: 0; font-weight: 700; line-height: 1.4; }
+        .toast.success .toast-icon { color: var(--forest); }
+        .toast.error .toast-icon { color: var(--claret); }
+        .toast.warning .toast-icon { color: var(--amber); }
+        .toast.info .toast-icon { color: var(--claret); }
+        @keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes toastOut { to { opacity: 0; transform: translateY(-8px); } }
+
+        /* ============================================================
+           Progress overlay (loading state during pipeline)
+           ============================================================ */
+        .progress-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(255, 241, 229, 0.92);
+            animation: fadeIn 0.2s ease both;
+        }
+        .progress-overlay[hidden] { display: none; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .progress-card {
+            width: 100%;
+            max-width: 480px;
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            border-radius: var(--r-card);
+            padding: 28px 24px;
+            box-shadow: 0 24px 60px -16px rgba(0,0,0,0.18);
+        }
+        .progress-title {
+            font-family: var(--font-display);
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--ink);
+            margin-bottom: 6px;
+            letter-spacing: -0.01em;
+        }
+        .progress-subtitle {
+            font-family: var(--font-serif);
+            font-size: 0.9375rem;
+            color: var(--ink-3);
+            margin-bottom: 22px;
+        }
+        .progress-steps { display: flex; flex-direction: column; gap: 10px; }
+        .progress-step {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-family: var(--font-mono);
+            font-size: 0.8125rem;
+            color: var(--ink-muted);
+        }
+        .progress-step .step-dot {
+            width: 14px; height: 14px;
+            border: 1.5px solid var(--rule-strong);
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .progress-step.active { color: var(--claret); }
+        .progress-step.active .step-dot { border-color: var(--claret); background: var(--claret); }
+        .progress-step.done { color: var(--forest); }
+        .progress-step.done .step-dot {
+            border-color: var(--forest);
+            background: var(--forest);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 9px;
+            font-weight: 700;
+        }
+        .progress-step.done .step-dot::after { content: "✓"; }
+        .progress-error {
+            margin-top: 16px;
+            padding: 12px 14px;
+            background: var(--claret-soft);
+            border-left: 3px solid var(--claret);
+            border-radius: var(--r-input);
+            font-size: 0.875rem;
+            color: var(--claret);
+            line-height: 1.5;
+        }
+        .progress-error[hidden] { display: none; }
+
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+            .spinner { animation-duration: 1.2s; }
+        }
+
+        /* ============================================================
+           Pipeline step states — real progress wiring
+           ============================================================ */
+        .pipeline-step {
+            transition: background 0.25s, color 0.25s;
+        }
+        .pipeline-step .pipeline-check { color: var(--rule-strong); transition: color 0.25s, transform 0.25s; }
+        .pipeline-step .pipeline-check svg { opacity: 0.35; transition: opacity 0.25s; }
+        .pipeline-step .pipeline-label { transition: color 0.25s; }
+        .pipeline-step .pipeline-caption { transition: color 0.25s; }
+
+        /* Pending (default): muted grey */
+        .pipeline-step.pending .pipeline-check { color: var(--rule-strong); }
+        .pipeline-step.pending .pipeline-check svg { opacity: 0.3; }
+        .pipeline-step.pending .pipeline-label { color: var(--ink-muted); }
+        .pipeline-step.pending .pipeline-caption { color: var(--ink-muted); }
+
+        /* In-progress: amber, pulsing */
+        .pipeline-step.in-progress {
+            background: var(--amber-soft);
+        }
+        .pipeline-step.in-progress .pipeline-check {
+            color: var(--amber);
+            animation: pulseAmber 1.2s ease-in-out infinite;
+        }
+        .pipeline-step.in-progress .pipeline-check svg { opacity: 1; }
+        .pipeline-step.in-progress .pipeline-label { color: var(--amber); }
+        .pipeline-step.in-progress .pipeline-caption { color: var(--amber); }
+        @keyframes pulseAmber {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50%      { transform: scale(1.18); opacity: 0.65; }
+        }
+
+        /* Done: green, solid check */
+        .pipeline-step.done {
+            background: var(--forest-soft);
+        }
+        .pipeline-step.done .pipeline-check {
+            color: var(--forest);
+            transform: scale(1);
+        }
+        .pipeline-step.done .pipeline-check svg { opacity: 1; }
+        .pipeline-step.done .pipeline-label { color: var(--forest); }
+        .pipeline-step.done .pipeline-caption { color: var(--ink-3); }
+
+        /* Duration / detail sub-caption under each step */
+        .pipeline-detail {
+            font-family: var(--font-mono);
+            font-size: 0.625rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.02em;
+            line-height: 1.35;
+            margin-top: 4px;
+            min-height: 1em;
+        }
+        .pipeline-step.in-progress .pipeline-detail { color: var(--amber); }
+        .pipeline-step.done .pipeline-detail { color: var(--forest); }
+
+        /* "estimated" badge shown when falling back to timing */
+        .pipeline-estimated {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 2px 7px;
+            font-family: var(--font-mono);
+            font-size: 0.5625rem;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--amber);
+            background: var(--amber-soft);
+            border: 1px solid var(--amber);
+            border-radius: var(--r-pill);
+            vertical-align: middle;
+        }
+        .pipeline-estimated[hidden] { display: none; }
+
+        /* "View result" button shown after pipeline completes */
+        .pipeline-result {
+            margin-top: 18px;
+            display: flex;
+            justify-content: center;
+        }
+        .pipeline-result[hidden] { display: none; }
+        .pipeline-result-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 22px;
+            font-family: var(--font-ui);
+            font-size: 0.9375rem;
+            font-weight: 600;
+            color: #fff;
+            background: var(--forest);
+            border: 1px solid var(--forest);
+            border-radius: var(--r-input);
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.05s;
+        }
+        .pipeline-result-btn:hover { background: #0a3d24; text-decoration: none; }
+        .pipeline-result-btn:active { transform: translateY(1px); }
+
+        /* ============================================================
+           Ticker context banner — shown when ?ticker= is present
+           ============================================================ */
+        .ticker-banner {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            margin-bottom: 24px;
+            background: var(--claret-soft);
+            border: 1px solid var(--claret);
+            border-left: 4px solid var(--claret);
+            border-radius: var(--r-card);
+            font-family: var(--font-serif);
+            font-size: 0.9375rem;
+            color: var(--ink);
+            line-height: 1.5;
+        }
+        .ticker-banner[hidden] { display: none; }
+        .ticker-banner-icon {
+            flex-shrink: 0;
+            width: 24px; height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--claret);
+            font-weight: 700;
+            font-size: 1rem;
+        }
+        .ticker-banner-text { flex: 1; min-width: 0; }
+        .ticker-banner-ticker {
+            font-family: var(--font-mono);
+            font-weight: 600;
+            color: var(--claret);
+            letter-spacing: 0.04em;
+        }
+        .ticker-banner-name {
+            font-weight: 600;
+            color: var(--ink);
+        }
+        .ticker-banner-clear {
+            flex-shrink: 0;
+            width: 24px; height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--claret);
+            background: transparent;
+            border: 1px solid var(--claret);
+            border-radius: var(--r-input);
+            cursor: pointer;
+            font-size: 0.75rem;
+            line-height: 1;
+            transition: background 0.15s, color 0.15s;
+        }
+        .ticker-banner-clear:hover { background: var(--claret); color: #fff; }
+
+        /* ============================================================
+           Domain rejection card — enhanced with detected domain
+           ============================================================ */
+        .domain-card-detected {
+            display: inline-block;
+            margin: 4px 0 12px;
+            padding: 5px 11px;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            color: var(--claret);
+            background: var(--claret-soft);
+            border: 1px solid var(--claret);
+            border-radius: var(--r-pill);
+        }
+        .domain-card-explain {
+            font-family: var(--font-serif);
+            font-size: 0.875rem;
+            color: var(--ink-3);
+            line-height: 1.6;
+            margin-bottom: 16px;
+            padding: 12px 14px;
+            background: var(--paper-2);
+            border-radius: var(--r-input);
+        }
+    </style>
+</head>
+<body>
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Progress overlay (shown during pipeline) -->
+    <div id="progress-overlay" class="progress-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="progress-title">
+        <div class="progress-card">
+            <h2 id="progress-title" class="progress-title">编译进行中</h2>
+            <p id="progress-subtitle" class="progress-subtitle">ICM Marcus 正在编译带引用的可信答案</p>
+            <div id="progress-steps" class="progress-steps"></div>
+            <div id="progress-error" class="progress-error" hidden></div>
+        </div>
+    </div>
+
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="topbar-left">
+                <a href="landing.html" class="back-link" aria-label="返回首页">← 返回</a>
+                <span class="topbar-title">摄入知识</span>
+            </div>
+            <div class="topbar-right">
+                <div id="llm-badge" class="llm-badge live" aria-live="polite" title="当前 LLM 模式">
+                    <span class="dot" aria-hidden="true"></span><span id="llm-badge-text">LIVE</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="page">
+        <section class="hero">
+            <span class="hero-eyebrow">INGEST · COMPILE · AUDIT</span>
+            <h1>摄入知识</h1>
+            <p class="hero-subtitle">上传 PDF、URL 或文本，提出你的问题，ICM Marcus 将编译为带 12 门审计与 4 遍审计的可溯源答案。</p>
+        </section>
+
+        <!-- Ticker context banner (shown when ?ticker= is present) -->
+        <div id="ticker-banner" class="ticker-banner" hidden role="status" aria-live="polite">
+            <span class="ticker-banner-icon" aria-hidden="true">⚑</span>
+            <span class="ticker-banner-text">
+                正在为 <span id="ticker-banner-ticker" class="ticker-banner-ticker">—</span>
+                <span id="ticker-banner-name" class="ticker-banner-name">—</span> 上传研报
+            </span>
+            <button type="button" id="ticker-banner-clear" class="ticker-banner-clear" aria-label="清除股票上下文">✕</button>
+        </div>
+
+        <!-- Tab bar -->
+        <div class="tabs" role="tablist" aria-label="摄入方式">
+            <button type="button" class="tab active" data-tab="pdf" role="tab" aria-selected="true" aria-controls="panel-pdf" id="tab-pdf">PDF</button>
+            <button type="button" class="tab" data-tab="url" role="tab" aria-selected="false" aria-controls="panel-url" id="tab-url">URL</button>
+            <button type="button" class="tab" data-tab="text" role="tab" aria-selected="false" aria-controls="panel-text" id="tab-text">文本</button>
+        </div>
+
+        <section class="card" aria-label="摄入表单">
+            <!-- Tab 1: PDF -->
+            <div id="panel-pdf" class="tab-panel" role="tabpanel" aria-labelledby="tab-pdf">
+                <div class="field">
+                    <label class="field-label" for="pdf-input">券商研报 PDF</label>
+                    <div id="drop-zone" class="drop-zone" tabindex="0" role="button"
+                         aria-label="点击或拖放上传 PDF 文件，最大 10MB">
+                        <input type="file" id="pdf-input" name="pdf" accept=".pdf,application/pdf" hidden>
+
+                        <div id="drop-empty" class="drop-empty">
+                            <div class="drop-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                            </div>
+                            <div class="drop-text">拖放 PDF 到此处，或<span class="drop-link">点击浏览</span></div>
+                            <div class="drop-hint">PDF · 最大 10MB</div>
+                        </div>
+
+                        <div id="drop-selected" class="drop-selected" hidden aria-live="polite">
+                            <div class="file-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                            </div>
+                            <div class="file-meta">
+                                <span id="file-name" class="file-name">—</span>
+                                <div id="file-size" class="file-size">—</div>
+                            </div>
+                            <button type="button" id="file-remove" class="file-remove" aria-label="移除已选文件">✕</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: URL -->
+            <div id="panel-url" class="tab-panel" role="tabpanel" aria-labelledby="tab-url" hidden>
+                <div class="field">
+                    <label class="field-label" for="url-input">URL 地址</label>
+                    <input type="url" id="url-input" class="text-input" name="url"
+                           placeholder="https://example.com/research-report"
+                           autocomplete="off" spellcheck="false" maxlength="2000">
+                    <div class="field-hint">系统将抓取 URL 内容并提取文本。仅支持 http/https 协议，最大 10MB。</div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Text -->
+            <div id="panel-text" class="tab-panel" role="tabpanel" aria-labelledby="tab-text" hidden>
+                <div class="field">
+                    <label class="field-label" for="title-input">标题（可选）</label>
+                    <input type="text" id="title-input" class="text-input" name="title"
+                           placeholder="自动从文本首行推导"
+                           autocomplete="off" spellcheck="false" maxlength="200">
+                </div>
+                <div class="field">
+                    <label class="field-label" for="text-input">文本内容</label>
+                    <textarea id="text-input" class="textarea-input large" name="text" rows="8" maxlength="102400"
+                              placeholder="粘贴任意文本 — 研报文章、笔记、报告节选、新闻全文…"></textarea>
+                    <div class="field-hint">最大 100KB。文本将原样保存为知识库原始来源。</div>
+                </div>
+            </div>
+
+            <!-- Shared: Question + Topic -->
+            <div class="field">
+                <label class="field-label" for="question">你的问题</label>
+                <textarea id="question" class="textarea-input" name="question" rows="3" maxlength="500"
+                          placeholder="例如：旭光电子的目标价是多少？什么条件下证伪？"></textarea>
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="topic_slug">主题标识 (topic_slug)</label>
+                <input type="text" id="topic_slug" class="topic-input" name="topic_slug"
+                       value="finance-default" pattern="[a-z0-9_-]+"
+                       autocomplete="off" spellcheck="false"
+                       aria-describedby="topic-hint">
+                <div id="topic-hint" class="field-hint">仅允许小写字母、数字、连字符。相同主题的研报会累积编译。默认：finance-default。</div>
+            </div>
+
+            <button id="submit-btn" class="submit-btn" type="button" disabled>
+                <span class="submit-label">开始编译</span>
+            </button>
+        </section>
+
+        <!-- Pipeline visualization (static) -->
+        <section class="pipeline-section" aria-label="处理流水线">
+            <div class="pipeline-eyebrow">PIPELINE</div>
+            <h2 class="pipeline-title">
+                六阶段编译流水线
+                <span id="pipeline-estimated" class="pipeline-estimated" hidden title="实际进度未知，按预估时间点亮">预估</span>
+            </h2>
+            <div id="pipeline" class="pipeline" role="list">
+                <div class="pipeline-step pending" role="listitem" data-step="0">
+                    <div class="pipeline-step-num">01</div>
+                    <div class="pipeline-check" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div class="pipeline-label">摄入</div>
+                    <div class="pipeline-caption">extract text</div>
+                    <div class="pipeline-detail" aria-live="polite"></div>
+                </div>
+                <div class="pipeline-step pending" role="listitem" data-step="1">
+                    <div class="pipeline-step-num">02</div>
+                    <div class="pipeline-check" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div class="pipeline-label">域检测</div>
+                    <div class="pipeline-caption">domain filter</div>
+                    <div class="pipeline-detail" aria-live="polite"></div>
+                </div>
+                <div class="pipeline-step pending" role="listitem" data-step="2">
+                    <div class="pipeline-step-num">03</div>
+                    <div class="pipeline-check" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div class="pipeline-label">编译</div>
+                    <div class="pipeline-caption">compile wiki</div>
+                    <div class="pipeline-detail" aria-live="polite"></div>
+                </div>
+                <div class="pipeline-step pending" role="listitem" data-step="3">
+                    <div class="pipeline-step-num">04</div>
+                    <div class="pipeline-check" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div class="pipeline-label">12门审计</div>
+                    <div class="pipeline-caption">12-gate audit</div>
+                    <div class="pipeline-detail" aria-live="polite"></div>
+                </div>
+                <div class="pipeline-step pending" role="listitem" data-step="4">
+                    <div class="pipeline-step-num">05</div>
+                    <div class="pipeline-check" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div class="pipeline-label">4遍审计</div>
+                    <div class="pipeline-caption">4-pass audit</div>
+                    <div class="pipeline-detail" aria-live="polite"></div>
+                </div>
+                <div class="pipeline-step pending" role="listitem" data-step="5">
+                    <div class="pipeline-step-num">06</div>
+                    <div class="pipeline-check" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div class="pipeline-label">入库</div>
+                    <div class="pipeline-caption">persist</div>
+                    <div class="pipeline-detail" aria-live="polite"></div>
+                </div>
+            </div>
+            <div id="pipeline-result" class="pipeline-result" hidden>
+                <a id="pipeline-result-btn" class="pipeline-result-btn" href="#">
+                    查看结果
+                    <span aria-hidden="true">→</span>
+                </a>
+            </div>
+        </section>
+
+        <!-- Domain rejection card -->
+        <div id="domain-card" class="domain-card" hidden role="alert">
+            <div class="domain-card-title">该文档未被识别为金融研报</div>
+            <div id="domain-card-detected" class="domain-card-detected" hidden>检测到：—</div>
+            <div class="domain-card-explain">
+                本系统仅处理券商研究报告。请上传包含股票代码、财务指标、投资评级的研报。
+            </div>
+            <div class="domain-card-actions">
+                <button type="button" id="domain-retry" class="btn-secondary">重新上传</button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // ============================================================
+        // State
+        // ============================================================
+        const state = {
+            file: null,
+            activeTab: 'pdf',
+            domainRejected: false,
+            abortController: null,
+            pollTimer: null,
+            tickerContext: null,   // { ticker, name } when ?ticker= is applied
+            lastResultId: null,    // most recent successful result id
+            realStepsSeen: false,  // true once server-side processing_steps arrive
+        };
+
+        const MAX_BYTES = 10 * 1024 * 1024;
+        const PIPELINE_STEPS = [
+            { label: '摄入',     caption: 'extracting text' },
+            { label: '域检测',   caption: 'domain filter' },
+            { label: '编译',     caption: 'compiling wiki' },
+            { label: '12门审计', caption: '12-gate audit' },
+            { label: '4遍审计',  caption: '4-pass audit' },
+            { label: '入库',     caption: 'persisting' },
+        ];
+
+        // ============================================================
+        // DOM refs
+        // ============================================================
+        const $ = (id) => document.getElementById(id);
+        const dropZone     = $('drop-zone');
+        const pdfInput     = $('pdf-input');
+        const dropEmpty    = $('drop-empty');
+        const dropSelected = $('drop-selected');
+        const fileNameEl   = $('file-name');
+        const fileSizeEl   = $('file-size');
+        const fileRemove   = $('file-remove');
+        const urlInput     = $('url-input');
+        const titleInput   = $('title-input');
+        const textInput    = $('text-input');
+        const questionEl   = $('question');
+        const topicSlugEl  = $('topic_slug');
+        const submitBtn    = $('submit-btn');
+        const submitLabel  = submitBtn.querySelector('.submit-label');
+        const tabButtons   = document.querySelectorAll('.tab');
+        const tabPanels    = document.querySelectorAll('.tab-panel');
+        const badge        = $('llm-badge');
+        const badgeText    = $('llm-badge-text');
+        const toastBox     = $('toast-container');
+        const overlay      = $('progress-overlay');
+        const overlayTitle = $('progress-title');
+        const overlaySub   = $('progress-subtitle');
+        const overlaySteps = $('progress-steps');
+        const overlayError = $('progress-error');
+        const domainCard   = $('domain-card');
+        const domainRetry  = $('domain-retry');
+        // New refs — pipeline visualization + ticker banner + domain detected
+        const pipelineEl         = $('pipeline');
+        const pipelineEstimated  = $('pipeline-estimated');
+        const pipelineResult     = $('pipeline-result');
+        const pipelineResultBtn  = $('pipeline-result-btn');
+        const tickerBanner       = $('ticker-banner');
+        const tickerBannerTicker = $('ticker-banner-ticker');
+        const tickerBannerName   = $('ticker-banner-name');
+        const tickerBannerClear  = $('ticker-banner-clear');
+        const domainCardDetected = $('domain-card-detected');
+
+        // ============================================================
+        // Utilities
+        // ============================================================
+        function escapeHtml(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // ============================================================
+        // Toast
+        // ============================================================
+        const TOAST_ICONS = { error: '⚠', success: '✓', warning: '⚠', info: 'ℹ' };
+        function toast(message, type, duration) {
+            type = type || 'info';
+            duration = duration || 4000;
+            while (toastBox.children.length >= 3) {
+                const oldest = toastBox.firstChild;
+                if (oldest) { oldest.classList.add('leaving'); setTimeout(() => oldest.remove(), 200); }
+                else break;
+            }
+            const el = document.createElement('div');
+            el.className = 'toast ' + type;
+            el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+            el.innerHTML = '<span class="toast-icon">' + TOAST_ICONS[type] + '</span><span></span>';
+            el.lastElementChild.textContent = message;
+            toastBox.appendChild(el);
+            const timer = setTimeout(dismiss, duration);
+            function dismiss() {
+                clearTimeout(timer);
+                el.classList.add('leaving');
+                setTimeout(() => el.remove(), 200);
+            }
+            el.addEventListener('click', dismiss);
+        }
+
+        // ============================================================
+        // LLM badge
+        // ============================================================
+        function setBadge(mode) {
+            if (mode === 'mock') {
+                badge.className = 'llm-badge mock';
+                badgeText.textContent = 'MOCK';
+            } else {
+                badge.className = 'llm-badge live';
+                badgeText.textContent = 'LIVE';
+            }
+        }
+        async function detectLlmMode() {
+            try {
+                const res = await fetch('/api/status', { cache: 'no-store' });
+                if (!res.ok) throw new Error('status failed');
+                const data = await res.json().catch(() => ({}));
+                setBadge(data.llm_mode === 'mock' ? 'mock' : 'live');
+            } catch {
+                setBadge('mock');
+            }
+        }
+        detectLlmMode();
+
+        // ============================================================
+        // Ticker context (?ticker=600353)
+        // Pre-selects topic slug, shows banner, pre-fills question.
+        // Company name is resolved from /api/coverage (topics/_coverage.json).
+        // ============================================================
+        const TICKER_DEFAULT_QUESTION = '请分析该研报的目标价、评级和投资逻辑';
+
+        function parseUrlTicker() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const raw = (params.get('ticker') || '').trim();
+                if (!raw) return null;
+                // Accept 6-digit A-share codes; tolerate leading letters.
+                const m = raw.match(/(\d{6})/);
+                if (!m) return null;
+                return m[1];
+            } catch { return null; }
+        }
+
+        function applyTickerContext(ticker, name) {
+            if (!ticker) return;
+            const safeTicker = ticker.replace(/[^0-9A-Za-z]/g, '');
+            if (!safeTicker) return;
+            state.tickerContext = { ticker: safeTicker, name: name || '' };
+
+            // (a) Pre-select topic slug
+            topicSlugEl.value = 'company-' + safeTicker;
+
+            // (b) Show banner
+            tickerBannerTicker.textContent = safeTicker;
+            tickerBannerName.textContent = name ? name : '';
+            tickerBanner.hidden = false;
+
+            // (c) Pre-fill question only if user has not typed one
+            if (!questionEl.value.trim()) {
+                questionEl.value = TICKER_DEFAULT_QUESTION;
+            }
+            updateSubmit();
+        }
+
+        function clearTickerContext() {
+            state.tickerContext = null;
+            tickerBanner.hidden = true;
+            // Reset topic slug to default only if it was the auto-set value.
+            if (/^company-\d{6}$/.test(topicSlugEl.value)) {
+                topicSlugEl.value = 'finance-default';
+            }
+            // Do not wipe the question — the user may still want it.
+            updateSubmit();
+        }
+
+        async function initTickerContext() {
+            const ticker = parseUrlTicker();
+            if (!ticker) return;
+            // Apply immediately with the ticker-only banner (so the user sees
+            // feedback even if /api/coverage is slow or unavailable), then
+            // enrich with the company name once it resolves.
+            applyTickerContext(ticker, '');
+            try {
+                const res = await fetch('/api/coverage', { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json().catch(() => null);
+                const names = Array.isArray(data) ? data
+                    : (data && Array.isArray(data.covered_names) ? data.covered_names
+                    : []);
+                const hit = names.find((n) => n && n.ticker === ticker);
+                if (hit && hit.name) {
+                    // Update banner + state with the resolved name.
+                    state.tickerContext = { ticker: ticker, name: hit.name };
+                    tickerBannerName.textContent = hit.name;
+                }
+            } catch {
+                // Network/API failure — keep ticker-only banner.
+            }
+        }
+        tickerBannerClear.addEventListener('click', clearTickerContext);
+        initTickerContext();
+
+        // ============================================================
+        // Inline pipeline visualization wiring
+        // Updates the static 6-step diagram based on real progress.
+        // Steps are 0-indexed: 0=摄入, 1=域检测, ... 5=入库.
+        // ============================================================
+        function setInlineStepState(idx, status) {
+            if (!pipelineEl) return;
+            const stepEl = pipelineEl.querySelector('.pipeline-step[data-step="' + idx + '"]');
+            if (!stepEl) return;
+            stepEl.classList.remove('pending', 'in-progress', 'done');
+            if (status === 'active' || status === 'in-progress') stepEl.classList.add('in-progress');
+            else if (status === 'done') stepEl.classList.add('done');
+            else stepEl.classList.add('pending'); // default
+        }
+
+        function setInlineStepDetail(idx, text) {
+            if (!pipelineEl) return;
+            const stepEl = pipelineEl.querySelector('.pipeline-step[data-step="' + idx + '"]');
+            if (!stepEl) return;
+            const detailEl = stepEl.querySelector('.pipeline-detail');
+            if (!detailEl) return;
+            detailEl.textContent = text || '';
+        }
+
+        function resetInlinePipeline() {
+            if (!pipelineEl) return;
+            for (let i = 0; i < PIPELINE_STEPS.length; i++) {
+                setInlineStepState(i, 'pending');
+                setInlineStepDetail(i, '');
+            }
+            if (pipelineResult) pipelineResult.hidden = true;
+            if (pipelineEstimated) pipelineEstimated.hidden = true;
+        }
+
+        function showInlinePipelineResult(resultId) {
+            if (!pipelineResult || !pipelineResultBtn) return;
+            pipelineResultBtn.href = '/result/' + encodeURIComponent(resultId);
+            pipelineResult.hidden = false;
+        }
+
+        function showEstimatedBadge() {
+            if (pipelineEstimated) pipelineEstimated.hidden = false;
+        }
+        function hideEstimatedBadge() {
+            if (pipelineEstimated) pipelineEstimated.hidden = true;
+        }
+
+        function markInlineStepDone(idx) {
+            setInlineStepState(idx, 'done');
+        }
+        function markInlineStepActive(idx) {
+            setInlineStepState(idx, 'in-progress');
+        }
+
+        // Apply a server-side processing_steps array to the inline diagram.
+        // Each item: { step, label, detail, status, duration? }
+        // We map by index (1-based in API → 0-based here).
+        function applyProcessingSteps(steps) {
+            if (!Array.isArray(steps) || !steps.length) return;
+            state.realStepsSeen = true;
+            hideEstimatedBadge();
+            steps.forEach((s, i) => {
+                const idx = (typeof s.index === 'number')
+                    ? s.index - 1
+                    : (typeof s.step === 'number' ? s.step - 1 : i);
+                if (typeof idx !== 'number' || idx < 0 || idx >= PIPELINE_STEPS.length) return;
+                const status = (s.status || 'in-progress').toLowerCase();
+                if (status === 'done' || status === 'ok' || status === 'pass' || status === 'passed') {
+                    setInlineStepState(idx, 'done');
+                } else if (status === 'rejected' || status === 'failed' || status === 'error') {
+                    setInlineStepState(idx, 'done'); // visualize as stopped/complete
+                } else if (status === 'pending' || status === 'queued') {
+                    setInlineStepState(idx, 'pending');
+                } else {
+                    setInlineStepState(idx, 'in-progress');
+                }
+                // Show label + detail + duration if available
+                const parts = [];
+                if (s.label) parts.push(s.label);
+                if (s.detail) parts.push(s.detail);
+                if (s.duration) parts.push(s.duration);
+                if (parts.length) setInlineStepDetail(idx, parts.join(' · '));
+            });
+        }
+
+        // ============================================================
+        // Tab switching
+        // ============================================================
+        function switchTab(tabName) {
+            if (!['pdf', 'url', 'text'].includes(tabName)) return;
+            state.activeTab = tabName;
+            tabButtons.forEach((btn) => {
+                const isActive = btn.getAttribute('data-tab') === tabName;
+                btn.classList.toggle('active', isActive);
+                btn.setAttribute('aria-selected', String(isActive));
+            });
+            tabPanels.forEach((panel) => {
+                const panelName = panel.id.replace('panel-', '');
+                panel.hidden = panelName !== tabName;
+            });
+            updateSubmit();
+        }
+        tabButtons.forEach((btn) => {
+            btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+        });
+
+        // ============================================================
+        // File handling
+        // ============================================================
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(2) + ' MB';
+        }
+
+        function setFile(file) {
+            if (!file) return;
+            if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+                toast('仅支持 PDF 文件', 'error');
+                return;
+            }
+            if (file.size === 0) { toast('文件为空，请重新选择', 'error'); return; }
+            if (file.size > MAX_BYTES) { toast('文件超过 10MB 限制', 'error'); return; }
+
+            state.file = file;
+            dropZone.classList.add('has-file');
+            dropEmpty.hidden = true;
+            dropSelected.hidden = false;
+            fileNameEl.textContent = file.name;
+            fileSizeEl.textContent = formatSize(file.size);
+            dropZone.setAttribute('aria-label', '已选择文件：' + file.name + '，按 Enter 重新选择');
+            updateSubmit();
+        }
+
+        function clearFile() {
+            state.file = null;
+            pdfInput.value = '';
+            dropZone.classList.remove('has-file');
+            dropEmpty.hidden = false;
+            dropSelected.hidden = true;
+            dropZone.setAttribute('aria-label', '点击或拖放上传 PDF 文件，最大 10MB');
+            updateSubmit();
+        }
+
+        // Drag & drop
+        let dragCounter = 0;
+        dropZone.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCounter++;
+            dropZone.classList.add('drag-over');
+        });
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+        });
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCounter--;
+            if (dragCounter <= 0) { dragCounter = 0; dropZone.classList.remove('drag-over'); }
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragCounter = 0;
+            dropZone.classList.remove('drag-over');
+            const files = e.dataTransfer && e.dataTransfer.files;
+            if (files && files.length) setFile(files[0]);
+        });
+        dropZone.addEventListener('click', (e) => {
+            if (e.target.closest('#file-remove')) return;
+            pdfInput.click();
+        });
+        dropZone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                pdfInput.click();
+            }
+        });
+        pdfInput.addEventListener('change', () => {
+            if (pdfInput.files && pdfInput.files.length) setFile(pdfInput.files[0]);
+        });
+        fileRemove.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clearFile();
+        });
+
+        // ============================================================
+        // Submit gating
+        // ============================================================
+        function updateSubmit() {
+            const hasQ = questionEl.value.trim().length > 0;
+            let ready = false;
+            if (state.activeTab === 'pdf') ready = !!state.file && hasQ;
+            else if (state.activeTab === 'url') ready = !!urlInput.value.trim() && hasQ;
+            else if (state.activeTab === 'text') ready = !!textInput.value.trim() && hasQ;
+            submitBtn.disabled = !ready;
+        }
+        [urlInput, titleInput, textInput, questionEl, topicSlugEl].forEach((el) => {
+            el.addEventListener('input', updateSubmit);
+        });
+
+        // ============================================================
+        // Progress overlay (live steps)
+        // ============================================================
+        function showOverlay() {
+            overlay.hidden = false;
+            overlayTitle.textContent = '编译进行中';
+            overlaySub.textContent = 'ICM Marcus 正在编译带引用的可信答案';
+            overlayError.hidden = true;
+            overlaySteps.innerHTML = '';
+            PIPELINE_STEPS.forEach((s, i) => {
+                const stepEl = document.createElement('div');
+                stepEl.className = 'progress-step';
+                stepEl.dataset.idx = i;
+                stepEl.innerHTML = '<span class="step-dot" aria-hidden="true"></span>'
+                    + '<span class="step-label">' + escapeHtml(s.label) + '</span>'
+                    + '<span class="step-caption" style="margin-left:auto; color:var(--ink-muted); font-size:0.75rem;">' + escapeHtml(s.caption) + '</span>';
+                overlaySteps.appendChild(stepEl);
+            });
+        }
+        function hideOverlay() { overlay.hidden = true; }
+        function setStepState(idx, status) {
+            const stepEl = overlaySteps.querySelector('.progress-step[data-idx="' + idx + '"]');
+            if (stepEl) {
+                stepEl.classList.remove('active', 'done');
+                if (status === 'active') stepEl.classList.add('active');
+                else if (status === 'done') stepEl.classList.add('done');
+            }
+            // Mirror to the inline pipeline diagram so both views stay in sync.
+            setInlineStepState(idx, status);
+        }
+        function setOverlayError(msg) {
+            overlayError.textContent = msg;
+            overlayError.hidden = false;
+            overlayTitle.textContent = '编译失败';
+        }
+        function showDomainRejection(detectedDomain, reason) {
+            hideOverlay();
+            state.domainRejected = true;
+            // Translate raw domain values into user-friendly Chinese labels.
+            const domainLabels = {
+                'non-financial': '非金融文档',
+                'unknown': '未知领域',
+                'financial': '金融文档',
+            };
+            // Show detected domain badge if available
+            if (domainCardDetected) {
+                const rawLabel = detectedDomain || reason;
+                if (rawLabel) {
+                    const friendly = domainLabels[rawLabel] || rawLabel;
+                    domainCardDetected.textContent = '检测到：' + friendly;
+                    domainCardDetected.hidden = false;
+                } else {
+                    domainCardDetected.hidden = true;
+                }
+            }
+            // Light up the domain-check step (index 1) as done (rejected = stopped)
+            setInlineStepState(1, 'done');
+            setInlineStepDetail(1, reason || '非金融文档，拒绝编译');
+            domainCard.hidden = false;
+            domainCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            toast('文档域不匹配，已拒绝编译', 'warning', 5000);
+        }
+        domainRetry.addEventListener('click', () => {
+            domainCard.hidden = true;
+            state.domainRejected = false;
+            if (domainCardDetected) domainCardDetected.hidden = true;
+            clearFile();
+            if (urlInput.value) urlInput.value = '';
+            if (textInput.value) textInput.value = '';
+            resetInlinePipeline();
+            toast('请重新上传金融文档', 'info', 3000);
+        });
+
+        // Best-effort timeline (visual feedback while polling).
+        // Used only when the server does not provide processing_steps.
+        // Intervals match the documented estimated timing:
+        //   Step 1 (Ingest):   0–2s    Step 2 (Extract): 2–5s
+        //   Step 3 (Compile):  5–15s   Step 4 (Audit):   15–20s
+        //   Step 5 (Render):   20–22s  Step 6 (Store):   22–25s
+        const TIMELINE = [
+            { t: 0,     idx: 0, s: 'active' },
+            { t: 2000,  idx: 0, s: 'done' },
+            { t: 2000,  idx: 1, s: 'active' },
+            { t: 5000,  idx: 1, s: 'done' },
+            { t: 5000,  idx: 2, s: 'active' },
+            { t: 15000, idx: 2, s: 'done' },
+            { t: 15000, idx: 3, s: 'active' },
+            { t: 20000, idx: 3, s: 'done' },
+            { t: 20000, idx: 4, s: 'active' },
+            { t: 22000, idx: 4, s: 'done' },
+            { t: 22000, idx: 5, s: 'active' },
+            { t: 25000, idx: 5, s: 'done' },
+        ];
+        let fakeTimer = null;
+        function startFakeTimeline() {
+            stopFakeTimeline();
+            state.realStepsSeen = false;
+            resetInlinePipeline();
+            showEstimatedBadge();
+            const start = Date.now();
+            const fired = new Set();
+            fakeTimer = setInterval(() => {
+                const elapsed = Date.now() - start;
+                TIMELINE.forEach((item, i) => {
+                    if (!fired.has(i) && elapsed >= item.t) {
+                        fired.add(i);
+                        if (state.domainRejected) return;
+                        // Stop once real server-side steps take over.
+                        if (state.realStepsSeen) { stopFakeTimeline(); return; }
+                        // G5 GUARD: Never mark a step as 'done' based on
+                        // elapsed time alone. Only 'active' (visual progress
+                        // indicator) is time-based; 'done' must come from
+                        // real backend polling (probeResult). This prevents
+                        // the UI from showing steps as complete before the
+                        // backend has confirmed them.
+                        if (item.s === 'done') return;
+                        // Update both overlay and inline diagram.
+                        setStepState(item.idx, item.s);
+                    }
+                });
+                if (fired.size >= TIMELINE.length) {
+                    stopFakeTimeline();
+                }
+            }, 400);
+        }
+        function stopFakeTimeline() {
+            if (fakeTimer) { clearInterval(fakeTimer); fakeTimer = null; }
+        }
+
+        // ============================================================
+        // Polling for result status
+        // ============================================================
+        function startPolling(resultId) {
+            stopPolling();
+            state.pollTimer = setInterval(() => probeResult(resultId), 2000);
+            probeResult(resultId);
+        }
+        function stopPolling() {
+            if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+        }
+        async function probeResult(resultId) {
+            if (state.domainRejected) return;
+            try {
+                const res = await fetch('/api/result/' + encodeURIComponent(resultId), { cache: 'no-store' });
+                if (res.status === 404) return;
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+
+                if (data.domain_rejected || data.domain === 'non-financial') {
+                    stopFakeTimeline();
+                    stopPolling();
+                    // Extract detected domain / reason for the rejection card.
+                    let detected = data.domain || 'non-financial';
+                    let reason = null;
+                    if (Array.isArray(data.processing_steps)) {
+                        const step = data.processing_steps.find((s) => s && s.step === 'domain_check');
+                        if (step) {
+                            if (step.detail) reason = step.detail;
+                            if (step.status === 'rejected' && !detected) detected = 'non-financial';
+                        }
+                    }
+                    showDomainRejection(detected, reason);
+                    return;
+                }
+                if (data.markdown || data.audit_report || data.status === 'done') {
+                    stopFakeTimeline();
+                    stopPolling();
+                    finishSuccess(resultId);
+                    return;
+                }
+                // Apply real processing_steps to both overlay and inline diagram.
+                if (Array.isArray(data.processing_steps) && data.processing_steps.length) {
+                    // Once real steps arrive, stop the estimated timeline.
+                    if (!state.realStepsSeen) {
+                        state.realStepsSeen = true;
+                        stopFakeTimeline();
+                        hideEstimatedBadge();
+                    }
+                    applyProcessingSteps(data.processing_steps);
+                }
+            } catch (e) { /* network blip — keep polling */ }
+        }
+
+        function finishSuccess(resultId) {
+            state.lastResultId = resultId;
+            // Light up all steps as done in both overlay and inline diagram.
+            PIPELINE_STEPS.forEach((_, i) => setStepState(i, 'done'));
+            hideEstimatedBadge();
+            overlayTitle.textContent = '编译完成';
+            overlaySub.textContent = '即将跳转到结果页…';
+            // Show inline "view result" button (in addition to the auto-redirect).
+            showInlinePipelineResult(resultId);
+            toast('编译完成！', 'success', 3000);
+            setTimeout(() => {
+                window.location.href = '/result/' + encodeURIComponent(resultId);
+            }, 700);
+        }
+
+        function abortAll() {
+            stopFakeTimeline();
+            stopPolling();
+            if (state.abortController) {
+                try { state.abortController.abort(); } catch {}
+                state.abortController = null;
+            }
+        }
+
+        // ============================================================
+        // Submit (branched by tab)
+        // ============================================================
+        async function submit() {
+            if (submitBtn.disabled) return;
+            if (!questionEl.value.trim()) { toast('请输入问题', 'warning'); return; }
+            const topicSlug = (topicSlugEl.value || '').trim() || 'finance-default';
+            if (!/^[a-z0-9_-]+$/i.test(topicSlug)) {
+                toast('主题标识仅允许字母、数字、连字符', 'error');
+                return;
+            }
+
+            let endpoint, fetchOptions;
+            if (state.activeTab === 'pdf') {
+                if (!state.file) { toast('请先上传 PDF 文件', 'warning'); return; }
+                const formData = new FormData();
+                formData.append('pdf', state.file, state.file.name);
+                formData.append('question', questionEl.value);
+                formData.append('topic_slug', topicSlug);
+                endpoint = '/api/upload';
+                fetchOptions = { method: 'POST', body: formData };
+            } else if (state.activeTab === 'url') {
+                const urlVal = urlInput.value.trim();
+                if (!urlVal) { toast('请输入 URL 地址', 'warning'); return; }
+                if (!/^https?:\/\//i.test(urlVal)) { toast('URL 必须以 http:// 或 https:// 开头', 'error'); return; }
+                endpoint = '/api/ingest-url';
+                fetchOptions = {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: urlVal, question: questionEl.value, topic_slug: topicSlug }),
+                };
+            } else if (state.activeTab === 'text') {
+                const textVal = textInput.value || '';
+                if (!textVal.trim()) { toast('请输入文本内容', 'warning'); return; }
+                endpoint = '/api/ingest-text';
+                fetchOptions = {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        text: textVal,
+                        title: (titleInput.value || '').trim(),
+                        question: questionEl.value,
+                        topic_slug: topicSlug,
+                    }),
+                };
+            } else return;
+
+            state.domainRejected = false;
+            domainCard.hidden = true;
+            if (domainCardDetected) domainCardDetected.hidden = true;
+            submitBtn.classList.add('loading');
+            submitBtn.disabled = true;
+            submitLabel.innerHTML = '<span class="spinner" aria-hidden="true"></span> 编译中…';
+            showOverlay();
+            startFakeTimeline();
+
+            state.abortController = new AbortController();
+            fetchOptions.signal = state.abortController.signal;
+
+            try {
+                const res = await fetch(endpoint, fetchOptions);
+                let data = {};
+                try { data = await res.json(); } catch { data = {}; }
+
+                if (!res.ok || data.error) {
+                    throw new Error(data.error || ('HTTP ' + res.status));
+                }
+                if (data.domain_rejected || data.domain === 'non-financial') {
+                    stopFakeTimeline();
+                    // Extract detected domain / reason from the response.
+                    let detected = data.domain || 'non-financial';
+                    let reason = null;
+                    if (Array.isArray(data.processing_steps)) {
+                        const step = data.processing_steps.find((s) => s && s.step === 'domain_check');
+                        if (step && step.detail) reason = step.detail;
+                        // Also reflect the rejection on the inline diagram.
+                        applyProcessingSteps(data.processing_steps);
+                    }
+                    showDomainRejection(detected, reason);
+                    return;
+                }
+                const resultId = data.result_id;
+                if (!resultId) throw new Error('服务器未返回 result_id');
+
+                // Keep the estimated timeline running as a fallback until the
+                // server returns real processing_steps (probeResult will swap
+                // over to real progress and stop the fake timeline then).
+                startPolling(resultId);
+            } catch (err) {
+                stopFakeTimeline();
+                if (err.name === 'AbortError') {
+                    hideOverlay();
+                } else {
+                    const msg = humanizeError(err);
+                    if (!state.domainRejected) {
+                        setOverlayError(msg);
+                        toast(msg, 'error', 6000);
+                    }
+                }
+            } finally {
+                submitBtn.classList.remove('loading');
+                submitLabel.textContent = '开始编译';
+                if (overlay.hidden) submitBtn.disabled = false;
+            }
+        }
+
+        function humanizeError(err) {
+            const msg = (err && err.message) || String(err);
+            if (/Failed to fetch|NetworkError|network/i.test(msg)) return '网络错误，请检查连接后重试';
+            if (/10MB|too large|413|limit/i.test(msg)) return '文件超过 10MB 限制';
+            if (/Only PDF|not a valid PDF|\.pdf/i.test(msg)) return '仅支持 PDF 文件';
+            if (/ssrf|blocked host|internal/i.test(msg)) return 'URL 被安全策略拦截（SSRF 防护）';
+            if (/Pipeline failed|500|Internal Server/i.test(msg)) return '服务器处理失败，请重试';
+            if (/Rate limit|429/i.test(msg)) return '请求过于频繁，请稍后再试';
+            return '处理失败：' + msg;
+        }
+
+        submitBtn.addEventListener('click', submit);
+        questionEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                submit();
+            }
+        });
+
+        // Initial state
+        updateSubmit();
+    })();
+    </script>
+    <script src="global.js"></script>
+</body>
+</html>

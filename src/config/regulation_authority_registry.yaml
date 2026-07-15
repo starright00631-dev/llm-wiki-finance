@@ -1,0 +1,32 @@
+# Regulatory-authority registry (GAP-2)
+#
+# Human-maintained registry of regulatory authorities and their citation
+# freshness requirements. The compliance agent consults this registry via
+# RegulationAuthorityRegistry to determine per-authority review cadences.
+#
+# Schema (per record):
+#   name:                Authority name (CSRC, SEC, 证监会, etc.)
+#   citation_patterns:  Comma-separated regex patterns matching citations
+#   review_cadence_days: How often citations need review (default 365)
+#   block_on_stale:     Whether stale citations block (true) or warn (false)
+#   description:        Human-readable description
+#
+# If this file is missing or empty, built-in defaults matching the
+# compliance_agent's hardcoded patterns are used.
+
+authorities:
+  - name: CSRC
+    # Single-quoted so backslashes are literal (no YAML escape processing).
+    # The minimal parser in regulation_authority_registry.py strips outer
+    # quotes but does NOT unescape \\d → \d. Single-quoted YAML keeps the
+    # pattern as a literal single-backslash regex for re.compile().
+    citation_patterns: '《[^》]+法》, 《[^》]+条例》, 《[^》]+办法》, 证监会公告, CSRC, 第\d+条'
+    review_cadence_days: 180
+    block_on_stale: true
+    description: "China Securities Regulatory Commission regulations"
+
+  - name: SEC
+    citation_patterns: 'SEC Rule \d+'
+    review_cadence_days: 365
+    block_on_stale: true
+    description: "U.S. Securities and Exchange Commission rules"

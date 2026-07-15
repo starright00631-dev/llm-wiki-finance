@@ -1,0 +1,109 @@
+# FinWiki Financial Domain Schema
+# 6 entity types with core fields and relationship types.
+# Read by src/compile/schema.py at startup. Extends the prototype's
+# SCHEMA.md (summaries/entities/concepts) with a richer typed model.
+
+version: 1
+
+entity_types:
+  company:
+    description: "A publicly traded or private company tracked by the wiki."
+    fields:
+      name:          { type: string, required: true }
+      ticker:        { type: string, required: false }
+      sector:        { type: string, required: false }
+      industry:      { type: string, required: false }
+      market_cap:    { type: string, required: false }
+      currency:      { type: string, required: false, default: "USD" }
+      aliases:       { type: list,   required: false }
+      founded:       { type: string, required: false }
+      description:   { type: string, required: false }
+      headquarters:  { type: string, required: false }
+    relationships:
+      belongs_to:        industry
+      reports:           metric
+      participates_in:   event
+      subject_of:        opinion
+      exposed_to:        risk_factor
+
+  industry:
+    description: "A sector or industry grouping that contains companies."
+    fields:
+      name:          { type: string, required: true }
+      sector:        { type: string, required: false }
+      description:   { type: string, required: false }
+      trends:        { type: list,   required: false }
+      key_metrics:   { type: list,   required: false }
+    relationships:
+      contains:           company
+      affected_by:        event
+      exposes:            risk_factor
+
+  metric:
+    description: "A quantifiable financial data point (revenue, EPS, margin, ratio)."
+    fields:
+      name:          { type: string, required: true }
+      value:         { type: string, required: true }
+      unit:          { type: string, required: false }
+      period:        { type: string, required: false }   # e.g. Q4 2025, FY2026
+      company:       { type: string, required: false }
+      source:        { type: string, required: false }
+      confidence:    { type: string, required: false, default: "medium" }
+      yoy_change:    { type: string, required: false }
+    relationships:
+      reported_by:       company
+      derived_from:      metric
+
+  event:
+    description: "A time-bound occurrence: earnings release, M&A, regulatory action, product launch."
+    fields:
+      title:         { type: string, required: true }
+      date:          { type: string, required: true }
+      type:          { type: string, required: true }    # earnings|ma|regulatory|product|macro
+      entities:      { type: list,   required: false }
+      impact:        { type: string, required: false }   # high|medium|low
+      summary:       { type: string, required: false }
+    relationships:
+      affects:           company
+      occurs_in:         industry
+      generates:         opinion
+
+  opinion:
+    description: "A stated view or claim about an entity (analyst rating, management guidance, expert take)."
+    fields:
+      author:        { type: string, required: true }
+      role:          { type: string, required: false }   # analyst|ceo|cfo|expert
+      entity:        { type: string, required: true }
+      stance:        { type: string, required: false }   # bullish|bearish|neutral
+      claim:         { type: string, required: true }
+      evidence:      { type: string, required: false }
+      date:          { type: string, required: false }
+      confidence:    { type: string, required: false, default: "medium" }
+    relationships:
+      about:             company
+      about:             metric
+      references:        event
+
+  risk_factor:
+    description: "A risk that an entity is exposed to (regulatory, market, operational, financial)."
+    fields:
+      name:          { type: string, required: true }
+      severity:      { type: string, required: false, default: "medium" }  # high|medium|low
+      entity:        { type: string, required: false }
+      category:      { type: string, required: false }   # regulatory|market|operational|financial|esg
+      description:   { type: string, required: false }
+      mitigation:    { type: string, required: false }
+      sources:       { type: list,   required: false }
+    relationships:
+      exposes:           company
+      affects:           industry
+      mitigated_by:      risk_factor
+
+# Volatility tier defaults — overridden per-source by volatility.py
+volatility_defaults:
+  company:    cold
+  industry:   cold
+  metric:     warm
+  event:      hot
+  opinion:    warm
+  risk_factor: warm

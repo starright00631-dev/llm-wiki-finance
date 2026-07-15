@@ -1,0 +1,149 @@
+# Financial term aliases for entity fusion.
+# Maps canonical names to their known aliases (case-insensitive match).
+# Used by src/compile/entity_fusion.py to merge entities across sources.
+#
+# Format:
+#   canonical_name:
+#     - alias1
+#     - alias2
+#
+# Chinese financial terms are first-class — the wiki is bilingual.
+
+# ── New Energy Vehicle (Chinese EV sector) ──
+新能源汽车:
+  - 新能源车
+  - NEV
+  - New Energy Vehicle
+  - New Energy Vehicles
+  - electric vehicle
+  - EV
+
+# ── Big Tech ──
+Apple Inc.:
+  - Apple
+  - AAPL
+  - 苹果
+  - 苹果公司
+Alphabet Inc.:
+  - Alphabet
+  - Google
+  - GOOGL
+  - 谷歌
+  - 谷歌公司
+Microsoft Corporation:
+  - Microsoft
+  - MSFT
+  - 微软
+  - 微软公司
+NVIDIA Corporation:
+  - NVIDIA
+  - NVDA
+  - 英伟达
+  - 辉达
+Amazon.com Inc.:
+  - Amazon
+  - AMZN
+  - 亚马逊
+Meta Platforms Inc.:
+  - Meta
+  - Facebook
+  - META
+  - 脸书
+  - 元宇宙平台
+
+# ── Sportswear ──
+Nike Inc.:
+  - Nike
+  - NKE
+  - 耐克
+adidas AG:
+  - adidas
+  - Adidas
+  - ADS.DE
+  - 阿迪达斯
+Puma SE:
+  - Puma
+  - PUM.DE
+  - 彪马
+
+# ── Indian equities ──
+Infosys Limited:
+  - Infosys
+  - INFY
+  - 印孚瑟斯
+Tata Motors Limited:
+  - Tata Motors
+  - TATAMOTORS.NS
+  - 塔塔汽车
+Reliance Industries:
+  - Reliance
+  - RELIANCE.NS
+  - 信实工业
+
+# ── Financial metrics ──
+revenue:
+  - 营收
+  - 收入
+  - total revenue
+  - net sales
+  - 营业收入
+earnings per share:
+  - EPS
+  - 每股收益
+  - diluted eps
+  - basic eps
+gross margin:
+  - 毛利率
+  - gross profit margin
+operating margin:
+  - 营业利润率
+  - operating profit margin
+net income:
+  - 净利润
+  - net profit
+  - 净收益
+free cash flow:
+  - FCF
+  - 自由现金流
+price to earnings:
+  - P/E
+  - PE ratio
+  - 市盈率
+debt to equity:
+  - D/E
+  - debt-to-equity
+  - 资产负债率
+
+# ── Industries / sectors ──
+semiconductor:
+  - 芯片
+  - 半导体
+  - chip
+  - semiconductors
+cloud computing:
+  - 云计算
+  - cloud
+  - 云服务
+artificial intelligence:
+  - AI
+  - 人工智能
+  - machine learning
+  - 机器学习
+electric vehicle:
+  - EV
+  - 电动车
+  - 电动汽车
+  - 新能源车
+
+# ── Risk categories ──
+regulatory risk:
+  - 监管风险
+  - compliance risk
+  - 合规风险
+supply chain risk:
+  - 供应链风险
+  - 供应链风险
+currency risk:
+  - FX risk
+  - 汇率风险
+  - foreign exchange risk

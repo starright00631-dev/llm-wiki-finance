@@ -1,10 +1,87 @@
-# Claude Code repo docs plus internal/user-local state
-.claude/*
-!.claude/release-checklist.md
+# Dependency repos (cloned separately, not tracked)
+deps/
 
-# Codex local/project-local state
-.codex/
-.tmp/
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
 
-# macOS
+# Node
+node_modules/
+npm-debug.log*
+
+# OS
 .DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Temp
+*.tmp
+*.log
+*.bak
+
+# Secrets — API key store (never commit)
+web/.env
+.env
+
+# Vendored test deps (pytest + colorama + packaging — huge, regenerable)
+.pytest_deps/
+
+# Local llm-wiki content (per AGENTS.md convention, .wiki/ is project-local)
+.wiki/
+
+# Topic wiki content (contains binary broker PDFs with copyright concerns)
+topics/
+
+# Runtime artifacts (regenerated on each run)
+output/
+logs/
+*.jsonl
+
+# User-uploaded source material (runtime data, not source code)
+web/uploads/
+web/results/
+
+# Legacy / scratch / IDE
+idea/
+.claude/
+.trae/
+*.code-workspace
+
+# OS extras
+ehthumbs.db
+*.stackdump
+
+# Scratch / diagnostic / one-off scripts (not part of the product)
+diag_*.py
+patch_*.py
+_regen_wiki.py
+_test_*.py
+test_u_single.py
+compare_to_golden.py
+add_css.ps1
+cache/
+ai_summary_*.txt
+transcript_*.txt
+6872_p3-03.png
+temp_*.md
+
+# Design docs (internal planning, not product code)
+WORKFLOW_DESIGN_*.md
+KNOWN_GAPS.md
+
+.agents/skills/pm-skills/

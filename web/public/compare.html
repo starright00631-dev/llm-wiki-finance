@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FFF1E5">
+    <title>跨券商比较 — ICM Marcus</title>
+    <script>
+      // HONEST GUARD: file:// protocol breaks absolute-path navigation.
+      // Redirect to the server so /compare.html resolves correctly.
+      if (window.location.protocol === 'file:') {
+        var f = window.location.pathname.replace(/\\/g,'/').split('/').pop();
+        window.location.replace('http://localhost:3000/' + (f || '') + window.location.search + window.location.hash);
+      }
+    </script>
+    <meta name="description" content="跨券商结构化比较 — 投资逻辑盲点、假设分歧、目标价漂移、催化剂证伪、风险覆盖盲点、估值方法比较">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="design.css">
+    <link rel="stylesheet" href="global.css">
+    <style>
+        :root {
+            --paper: #FFF1E5;
+            --paper-2: #F2DFCE;
+            --ink: #1A1A1A;
+            --ink-2: #4D4D4D;
+            --ink-muted: #6E6E6E;
+            --rule: #D6D5C7;
+            --rule-strong: #B8B6A3;
+            --claret: #990F3D;
+            --claret-tint: rgba(153, 15, 61, 0.08);
+            --surface: #FFFFFF;
+            --forest: #0D5F2A;
+            --forest-tint: rgba(13, 95, 42, 0.10);
+            --amber: #B85C00;
+            --amber-tint: rgba(184, 92, 0, 0.12);
+            --font-display: "Fraunces", Georgia, "Songti SC", serif;
+            --font-serif: "Source Serif 4", Georgia, "Songti SC", "STSong", serif;
+            --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            --font-mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); }
+        body {
+            font-family: var(--font-serif);
+            font-size: 16px;
+            line-height: 1.55;
+            -webkit-font-smoothing: antialiased;
+            min-height: 100vh;
+        }
+        a { color: var(--claret); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        ::selection { background: var(--claret); color: #fff; }
+
+        /* Topbar */
+        .topbar {
+            position: sticky; top: 0; z-index: 50;
+            background: var(--paper);
+            border-bottom: 1px solid var(--rule);
+        }
+        .topbar-inner {
+            max-width: 1400px; margin: 0 auto;
+            padding: 14px 24px;
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 12px;
+        }
+        .brand {
+            font-family: var(--font-display);
+            font-size: 1.0625rem; font-weight: 600;
+            color: var(--ink); letter-spacing: -0.01em;
+        }
+        .brand .sep { color: var(--rule-strong); margin: 0 6px; }
+        .topbar-section { color: var(--ink-muted); font-weight: 400; }
+        .topbar-link {
+            font-family: var(--font-ui); font-size: 0.8125rem; font-weight: 500;
+            color: var(--ink-2); padding: 6px 12px;
+            border-radius: 3px; transition: all 150ms;
+        }
+        .topbar-link:hover { color: var(--ink); background: var(--paper-2); text-decoration: none; }
+        .topbar-link.active { color: var(--claret); background: var(--claret-tint); }
+
+        /* Layout */
+        .page { max-width: 1400px; margin: 0 auto; padding: 32px 24px 80px; }
+
+        /* Hero */
+        .hero {
+            padding: 24px 0 32px;
+            border-bottom: 1px solid var(--rule);
+            margin-bottom: 32px;
+        }
+        .hero-eyebrow {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; font-weight: 600;
+            letter-spacing: 0.12em; text-transform: uppercase;
+            color: var(--claret); margin-bottom: 12px;
+        }
+        .hero h1 {
+            font-family: var(--font-display);
+            font-size: 2.5rem; font-weight: 500;
+            letter-spacing: -0.02em; line-height: 1.1;
+            color: var(--ink); margin: 0 0 14px;
+        }
+        .hero-subtitle {
+            font-family: var(--font-serif);
+            font-size: 1.0625rem; line-height: 1.6;
+            color: var(--ink-2); max-width: 48em;
+        }
+        .hero-meta {
+            margin-top: 18px;
+            display: flex; gap: 24px; flex-wrap: wrap;
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; color: var(--ink-muted);
+            text-transform: uppercase; letter-spacing: 0.06em;
+        }
+        .hero-meta .num { font-weight: 700; color: var(--ink); font-size: 0.8125rem; }
+
+        /* Loading state */
+        .loading {
+            display: flex; align-items: center; justify-content: center;
+            padding: 80px 0; color: var(--ink-muted);
+            font-family: var(--font-mono); font-size: 0.875rem;
+        }
+        .loading::before {
+            content: ''; display: inline-block;
+            width: 14px; height: 14px;
+            border: 2px solid var(--rule-strong);
+            border-top-color: var(--claret);
+            border-radius: 50%;
+            margin-right: 12px;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Error state */
+        .error {
+            background: var(--claret-tint);
+            border-left: 3px solid var(--claret);
+            padding: 20px 24px;
+            margin: 24px 0;
+            font-family: var(--font-ui);
+        }
+        .error-title { font-weight: 600; color: var(--claret); margin-bottom: 6px; }
+
+        /* Artifact section */
+        .artifact {
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            border-radius: 4px;
+            padding: 28px 32px;
+            margin-bottom: 28px;
+        }
+        .artifact-header {
+            display: flex; align-items: baseline; justify-content: space-between;
+            margin-bottom: 18px; padding-bottom: 14px;
+            border-bottom: 1px solid var(--rule);
+            gap: 16px;
+        }
+        .artifact-title {
+            font-family: var(--font-display);
+            font-size: 1.375rem; font-weight: 600;
+            color: var(--ink); letter-spacing: -0.01em;
+            margin: 0;
+        }
+        .artifact-num {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; font-weight: 600;
+            color: var(--claret);
+            letter-spacing: 0.12em; text-transform: uppercase;
+        }
+        .artifact-desc {
+            font-family: var(--font-serif);
+            font-size: 0.9375rem; color: var(--ink-2);
+            line-height: 1.5; margin: 0 0 18px;
+        }
+        .artifact-signal {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; font-weight: 600;
+            padding: 4px 10px; border-radius: 2px;
+            letter-spacing: 0.04em;
+        }
+        .signal-warn { background: var(--amber-tint); color: var(--amber); }
+        .signal-alert { background: var(--claret-tint); color: var(--claret); }
+        .signal-ok { background: var(--forest-tint); color: var(--forest); }
+
+        /* Tables */
+        table.matrix {
+            width: 100%; border-collapse: collapse;
+            font-family: var(--font-ui); font-size: 0.875rem;
+        }
+        table.matrix th, table.matrix td {
+            padding: 10px 12px; text-align: left;
+            border-bottom: 1px solid var(--rule);
+            vertical-align: top;
+        }
+        table.matrix th {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; font-weight: 600;
+            color: var(--ink-muted);
+            text-transform: uppercase; letter-spacing: 0.06em;
+            background: var(--paper);
+        }
+        table.matrix tbody tr:hover { background: var(--paper); }
+        .cell-yes {
+            display: inline-block;
+            color: var(--forest); font-weight: 600;
+        }
+        .cell-no {
+            display: inline-block;
+            color: var(--claret); font-weight: 600;
+            background: var(--claret-tint);
+            padding: 2px 8px; border-radius: 2px;
+        }
+        .cell-null {
+            display: inline-block;
+            color: var(--ink-muted);
+            font-family: var(--font-mono); font-size: 0.75rem;
+        }
+        .num-cell {
+            font-family: var(--font-mono); font-size: 0.875rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .num-high { color: var(--claret); font-weight: 600; }
+        .num-low { color: var(--forest); font-weight: 600; }
+        .num-dispersed {
+            background: var(--amber-tint);
+            padding: 2px 6px; border-radius: 2px;
+        }
+
+        /* TP Timeline */
+        .tp-timeline {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px; margin: 18px 0;
+        }
+        .tp-card {
+            background: var(--paper);
+            border: 1px solid var(--rule-strong);
+            border-radius: 3px;
+            padding: 16px 18px;
+        }
+        .tp-card-broker {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; font-weight: 600;
+            color: var(--claret);
+            text-transform: uppercase; letter-spacing: 0.08em;
+            margin-bottom: 6px;
+        }
+        .tp-card-date {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; color: var(--ink-muted);
+            margin-bottom: 12px;
+        }
+        .tp-card-value {
+            font-family: var(--font-display);
+            font-size: 1.75rem; font-weight: 600;
+            color: var(--ink); line-height: 1;
+            margin-bottom: 6px;
+        }
+        .tp-card-value.no-tp {
+            color: var(--ink-muted);
+            font-size: 1.0625rem; font-style: italic;
+        }
+        .tp-card-meta {
+            font-family: var(--font-ui);
+            font-size: 0.75rem; color: var(--ink-2);
+        }
+
+        /* Signal cards */
+        .signals { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+        .signal-card {
+            background: var(--paper);
+            border-left: 3px solid var(--claret);
+            padding: 12px 16px;
+            font-family: var(--font-ui); font-size: 0.875rem;
+            color: var(--ink-2); line-height: 1.5;
+        }
+        .signal-card.warn { border-left-color: var(--amber); }
+        .signal-card.ok { border-left-color: var(--forest); }
+        .signal-card strong { color: var(--ink); }
+
+        /* Catalyst calendar */
+        .catalyst-list { display: flex; flex-direction: column; gap: 8px; }
+        .catalyst-row {
+            display: grid;
+            grid-template-columns: 100px 80px 1fr auto;
+            gap: 14px; align-items: start;
+            padding: 10px 14px;
+            background: var(--paper);
+            border-radius: 3px;
+            font-family: var(--font-ui); font-size: 0.875rem;
+        }
+        .catalyst-broker {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; font-weight: 600;
+            color: var(--claret);
+            text-transform: uppercase; letter-spacing: 0.04em;
+        }
+        .catalyst-type {
+            font-family: var(--font-mono);
+            font-size: 0.625rem; font-weight: 700;
+            padding: 3px 8px; border-radius: 2px;
+            text-transform: uppercase; letter-spacing: 0.06em;
+        }
+        .catalyst-type.firm { background: var(--forest-tint); color: var(--forest); }
+        .catalyst-type.hoped { background: var(--amber-tint); color: var(--amber); }
+        .catalyst-type.falsification { background: var(--claret-tint); color: var(--claret); }
+        .catalyst-name { color: var(--ink); line-height: 1.4; }
+        .catalyst-timing {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; color: var(--ink-muted);
+            white-space: nowrap;
+        }
+
+        /* Summary stats */
+        .summary-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px; margin: 14px 0 20px;
+        }
+        .stat {
+            background: var(--paper);
+            padding: 12px 14px;
+            border-radius: 3px;
+        }
+        .stat-num {
+            font-family: var(--font-display);
+            font-size: 1.5rem; font-weight: 600;
+            color: var(--ink); line-height: 1;
+            margin-bottom: 4px;
+        }
+        .stat-num.alert { color: var(--claret); }
+        .stat-num.warn { color: var(--amber); }
+        .stat-label {
+            font-family: var(--font-mono);
+            font-size: 0.625rem; font-weight: 600;
+            color: var(--ink-muted);
+            text-transform: uppercase; letter-spacing: 0.06em;
+        }
+
+        /* Methodology cards */
+        .method-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 14px; margin: 14px 0;
+        }
+        .method-card {
+            background: var(--paper);
+            border: 1px solid var(--rule-strong);
+            border-radius: 3px;
+            padding: 16px 18px;
+        }
+        .method-broker {
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; font-weight: 600;
+            color: var(--claret);
+            text-transform: uppercase; letter-spacing: 0.08em;
+            margin-bottom: 8px;
+        }
+        .method-name {
+            font-family: var(--font-display);
+            font-size: 1.25rem; font-weight: 600;
+            color: var(--ink); margin-bottom: 8px;
+        }
+        .method-quote {
+            font-family: var(--font-serif);
+            font-size: 0.8125rem; color: var(--ink-2);
+            line-height: 1.5; font-style: italic;
+            border-left: 2px solid var(--rule-strong);
+            padding-left: 10px;
+        }
+
+        /* Footer */
+        .footer {
+            margin-top: 60px; padding-top: 24px;
+            border-top: 1px solid var(--rule);
+            font-family: var(--font-mono);
+            font-size: 0.6875rem; color: var(--ink-muted);
+            text-transform: uppercase; letter-spacing: 0.06em;
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="compare.html" class="brand">ICM Marcus<span class="sep">·</span><span class="topbar-section">跨券商比较</span></a>
+            <div>
+                <a href="landing.html" class="topbar-link">晨会</a>
+                <a href="compare.html" class="topbar-link active">比较</a>
+                <a href="wiki.html" class="topbar-link">Wiki</a>
+                <a href="query.html" class="topbar-link">查询</a>
+                <a href="upload.html" class="topbar-link">摄入</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="page">
+        <div class="hero">
+            <div class="hero-eyebrow">CROSS-BROKER COMPARISON · 决策级比较</div>
+            <h1 id="heroTitle">加载中…</h1>
+            <p class="hero-subtitle">
+                跨券商结构化比较 — 不是「目标价是多少」的问答玩具，而是投资逻辑盲点、假设分歧、目标价漂移、催化剂证伪、风险覆盖盲点、估值方法比较六大决策级工件。
+                每个数字均附原文逐字引用，可通过 G7 字节匹配验证。
+            </p>
+            <div class="hero-meta" id="heroMeta">
+                <span>加载中…</span>
+            </div>
+        </div>
+
+        <div id="content">
+            <div class="loading">正在提取结构化数据并构建比较工件…</div>
+        </div>
+
+        <div class="footer">
+            ICM MARCUS · 跨券商比较 · 每个数字均可溯源至原文逐字引用 · G7 BYTE-FOUND GROUNDING
+        </div>
+    </main>
+
+    <script src="compare-features.js"></script>
+    <script>
+        const ticker = new URLSearchParams(location.search).get('ticker') || '600353';
+
+        async function loadComparison() {
+            try {
+                const resp = await fetch(`/api/compare/${ticker}`, { cache: 'no-store' });
+                if (!resp.ok) {
+                    const err = await resp.json().catch(() => ({}));
+                    throw new Error(err.error || `HTTP ${resp.status}`);
+                }
+                const data = await resp.json();
+                if (!data.ok) throw new Error(data.error || 'Unknown error');
+                renderComparison(data);
+            } catch (e) {
+                document.getElementById('content').innerHTML = `
+                    <div class="error">
+                        <div class="error-title">比较构建失败</div>
+                        <div>${escapeHtml(e.message)}</div>
+                        <div style="margin-top: 12px; font-size: 0.8125rem; color: var(--ink-muted);">
+                            提示：首次加载需调用 LLM 提取结构化数据，可能需要 30-60 秒。请稍后重试。
+                        </div>
+                    </div>`;
+                document.querySelector('.loading')?.remove();
+            }
+        }
+
+        function renderComparison(data) {
+            document.getElementById('heroTitle').textContent = `${data.company} (${data.ticker}) · 跨券商比较`;
+            document.getElementById('heroMeta').innerHTML = `
+                <span class="byline-item"><span class="num">${data.broker_count}</span> 家券商</span>
+                <span class="byline-item"><span class="num">${Object.keys(data.artifacts || {}).length}</span> 个比较工件</span>
+                <span class="byline-item">报告期 <span class="num">${data.brokers.map(b => b.split(' ')[1]).join(' / ')}</span></span>
+            `;
+
+            const a = data.artifacts;
+            let html = '';
+            html += renderArtifact(1, 'thesis_pillar_gap_matrix', a.thesis_pillar_gap_matrix, renderPillarGap);
+            html += renderArtifact(2, 'assumption_decomposition_matrix', a.assumption_decomposition_matrix, renderAssumptionMatrix);
+            html += renderArtifact(3, 'tp_trajectory_drift_monitor', a.tp_trajectory_drift_monitor, renderTpTrajectory);
+            html += renderArtifact(4, 'catalyst_falsification_calendar', a.catalyst_falsification_calendar, renderCatalystCalendar);
+            html += renderArtifact(5, 'risk_factor_coverage_gap', a.risk_factor_coverage_gap, renderRiskGap);
+            html += renderArtifact(6, 'methodology_comparison', a.methodology_comparison, renderMethodology);
+            html += renderArtifact(7, 'thesis_drift_detector', a.thesis_drift_detector, renderThesisDrift);
+            html += renderArtifact(8, 'f4_auto_strip_premium', a.f4_auto_strip_premium, renderF4AutoStrip);
+            html += renderArtifact(9, 'falsifiability_register', a.falsifiability_register, renderFalsifiability);
+            html += renderArtifact(10, 'bpqs_scorecard', a.bpqs_scorecard, renderBpqs);
+
+            document.getElementById('content').innerHTML = html;
+        }
+
+        function renderArtifact(num, key, artifact, renderer) {
+            if (!artifact || artifact.error) {
+                const errMsg = artifact?.error || '工件未生成';
+                return `
+                <section class="artifact" id="${key}">
+                    <div class="artifact-header">
+                        <div>
+                            <div class="artifact-num">ARTIFACT ${num} / 10</div>
+                            <h2 class="artifact-title">${artifactTitle(num)}</h2>
+                        </div>
+                    </div>
+                    <div class="error" style="margin:0;">
+                        <div class="error-title">工件生成失败</div>
+                        <div>${escapeHtml(errMsg)}</div>
+                    </div>
+                </section>`;
+            }
+            return `
+                <section class="artifact" id="${key}">
+                    <div class="artifact-header">
+                        <div>
+                            <div class="artifact-num">ARTIFACT ${num} / 10</div>
+                            <h2 class="artifact-title">${artifactTitle(num)}</h2>
+                        </div>
+                    </div>
+                    <p class="artifact-desc">${artifactDescription(num)}</p>
+                    ${renderer(artifact)}
+                </section>`;
+        }
+
+        function artifactTitle(num) {
+            return {
+                1: '投资逻辑盲点矩阵',
+                2: '假设分解矩阵',
+                3: '目标价漂移监测',
+                4: '催化剂证伪日历',
+                5: '风险因子覆盖盲点',
+                6: '估值方法比较',
+                7: '投资逻辑漂移检测器',
+                8: 'F4 叙事溢价自动剥离',
+                9: '可证伪性登记册',
+                10: '券商产品质量评分 (BPQS)',
+            }[num] || '';
+        }
+
+        function artifactDescription(num) {
+            return {
+                1: '哪些投资逻辑被每家券商覆盖、部分覆盖、或完全缺失？盲点在哪里？',
+                2: '券商在哪些数字假设上存在分歧？营收 / 净利润 / 估值倍数 / 评级。',
+                3: '目标价方向比水平更重要。追踪跨报告期的 TP 漂移与时效性。',
+                4: '投资逻辑何时证伪？哪些催化剂有数字触发器，哪些只是空话？',
+                5: '哪些风险因子被提及，哪些被沉默？未被讨论的风险往往最致命。',
+                6: '目标价是否可比？PE / PB / DCF / 混合方法之间的可比性问题。',
+                7: '投资逻辑是否在跨报告期发生切换？核心催化剂从头条退场、新概念登顶——这种漂移往往隐藏在 3 份报告之间，分析师难以察觉。',
+                8: '券商目标价中嵌入了多少"叙事溢价"（未验证催化剂估值）？剥离后得到苹果对苹果的可比 TP。',
+                9: '券商的论点是否可证伪？每条催化剂与证伪条件是否有数字触发器与时间约束？',
+                10: '哪家券商的报告最严谨？4 个维度打分：数字扎实度 / 时间约束 / 方法清晰度 / 评级带清晰度。',
+            }[num] || '';
+        }
+
+        // Artifact 1: Thesis Pillar Gap Matrix
+        function renderPillarGap(a) {
+            if (!a.matrix || !a.matrix.length) return '<div class="cell-null">无数据</div>';
+            const brokers = Object.keys(a.matrix[0].brokers);
+            let html = `<div class="summary-stats">
+                <div class="stat"><div class="stat-num">${a.matrix.length}</div><div class="stat-label">总论点数</div></div>
+                <div class="stat"><div class="stat-num alert">${a.blind_spot_count}</div><div class="stat-label">盲点数</div></div>
+            </div>`;
+            html += '<table class="matrix"><thead><tr><th>投资论点</th>';
+            brokers.forEach(b => html += `<th>${escapeHtml(b)}</th>`);
+            html += '</tr></thead><tbody>';
+            a.matrix.forEach(row => {
+                const blindClass = row.is_blind_spot ? ' style="background: var(--claret-tint);"' : '';
+                html += `<tr${blindClass}><td>${escapeHtml(row.pillar)}</td>`;
+                brokers.forEach(b => {
+                    const s = row.brokers[b];
+                    if (s === 'addressed') html += '<td><span class="cell-yes">✓</span></td>';
+                    else if (s === 'partial') html += '<td><span class="cell-yes">~</span></td>';
+                    else html += '<td><span class="cell-no">✗</span></td>';
+                });
+                html += '</tr>';
+            });
+            html += '</tbody></table>';
+            return html;
+        }
+
+        // Artifact 2: Assumption Decomposition Matrix
+        function renderAssumptionMatrix(a) {
+            if (!a.metrics || !a.metrics.length) return '<div class="cell-null">无数据</div>';
+            let html = '';
+            a.metrics.forEach(m => {
+                if (!m.matrix || !m.matrix.length) return;
+                const maxDisp = m.max_dispersion_year;
+                const isDispersed = maxDisp && maxDisp.spread_pct_of_median > 10;
+                html += `<details open style="margin-bottom: 14px;">
+                    <summary style="font-family: var(--font-display); font-size: 1.0625rem; font-weight: 600; cursor: pointer; padding: 8px 0;">
+                        ${escapeHtml(m.metric)} (${m.unit})
+                        ${isDispersed ? `<span class="artifact-signal signal-warn" style="margin-left: 12px;">最大分歧 ${maxDisp.spread_pct_of_median}% (${maxDisp.year})</span>` : ''}
+                    </summary>
+                    <table class="matrix"><thead><tr><th>年度</th>`;
+                a.brokers.forEach(b => {
+                    const short = b.split(' ')[0];
+                    html += `<th>${escapeHtml(short)}</th>`;
+                });
+                html += '<th>分歧%</th></tr></thead><tbody>';
+                m.matrix.forEach(row => {
+                    const disp = m.dispersion.find(d => d.year === row.year);
+                    const isMax = maxDisp && row.year === maxDisp.year;
+                    html += `<tr${isMax ? ' style="background: var(--amber-tint);"' : ''}><td><strong>${row.year}</strong></td>`;
+                    a.brokers.forEach(b => {
+                        const short = b.split(' ')[0];
+                        const v = row.values[short];
+                        if (v === null || v === undefined) html += '<td><span class="cell-null">—</span></td>';
+                        else {
+                            let cls = 'num-cell';
+                            if (disp && disp.max === v && disp.n_brokers_with_value >= 2) cls += ' num-high';
+                            if (disp && disp.min === v && disp.n_brokers_with_value >= 2) cls += ' num-low';
+                            html += `<td class="${cls}">${v}</td>`;
+                        }
+                    });
+                    html += `<td class="num-cell">${disp ? disp.spread_pct_of_median + '%' : '—'}</td></tr>`;
+                });
+                html += '</tbody></table></details>';
+            });
+            return html;
+        }
+
+        // Artifact 3: TP Trajectory & Drift Monitor
+        function renderTpTrajectory(a) {
+            let html = '<div class="tp-timeline">';
+            a.trajectory.forEach(t => {
+                const noTp = t.target_price === null || t.target_price === undefined;
+                html += `<div class="tp-card">
+                    <div class="tp-card-broker">${escapeHtml(t.broker)}</div>
+                    <div class="tp-card-date">${escapeHtml(t.report_date)}</div>
+                    <div class="tp-card-value${noTp ? ' no-tp' : ''}">${noTp ? '无明确目标价' : '¥' + t.target_price}</div>
+                    <div class="tp-card-meta">${escapeHtml(t.rating || '—')} · ${escapeHtml(t.valuation_method || '—')}</div>
+                </div>`;
+            });
+            html += '</div>';
+            if (a.drift_signals && a.drift_signals.length) {
+                html += '<div class="signals">';
+                a.drift_signals.forEach(s => {
+                    const cls = s.signal === 'stale_tp' ? 'warn' : (s.signal === 'no_explicit_tp' ? 'warn' : '');
+                    html += `<div class="signal-card ${cls}"><strong>${signalLabel(s.signal)}</strong> · ${escapeHtml(s.interpretation)}</div>`;
+                });
+                html += '</div>';
+            }
+            return html;
+        }
+
+        function signalLabel(s) {
+            return {
+                tp_drift: 'TP 漂移',
+                stale_tp: '过期 TP',
+                no_explicit_tp: '缺失 TP',
+                methodology_divergence: '方法分歧',
+                incomplete_tp: 'TP 不完整',
+            }[s] || s;
+        }
+
+        // Artifact 4: Catalyst Falsification Calendar
+        function renderCatalystCalendar(a) {
+            if (!a.calendar || !a.calendar.length) return '<div class="cell-null">无数据</div>';
+            let html = `<div class="summary-stats">
+                <div class="stat"><div class="stat-num">${a.summary.total_items}</div><div class="stat-label">总条目</div></div>
+                <div class="stat"><div class="stat-num">${a.summary.firm_catalysts}</div><div class="stat-label">FIRM 催化剂</div></div>
+                <div class="stat"><div class="stat-num warn">${a.summary.hoped_catalysts}</div><div class="stat-label">HOPED 催化剂</div></div>
+                <div class="stat"><div class="stat-num alert">${a.summary.falsification_criteria}</div><div class="stat-label">证伪条件</div></div>
+                <div class="stat"><div class="stat-num ${a.summary.hoped_ratio > 50 ? 'warn' : ''}">${a.summary.hoped_ratio}%</div><div class="stat-label">HOPED 占比</div></div>
+            </div>`;
+            html += '<div class="catalyst-list">';
+            a.calendar.forEach(c => {
+                const typeLabel = c.item_type === 'falsification' ? 'falsification' : c.type;
+                html += `<div class="catalyst-row">
+                    <div class="catalyst-broker">${escapeHtml(c.broker)}</div>
+                    <div class="catalyst-type ${typeLabel}">${typeLabel.toUpperCase()}</div>
+                    <div class="catalyst-name">${escapeHtml(c.name)}${c.falsification_trigger ? `<br><span style="font-size: 0.75rem; color: var(--claret);">触发器: ${escapeHtml(c.falsification_trigger)}</span>` : ''}</div>
+                    <div class="catalyst-timing">${escapeHtml(c.timing || '—')}</div>
+                </div>`;
+            });
+            html += '</div>';
+            return html;
+        }
+
+        // Artifact 5: Risk Factor Coverage Gap
+        function renderRiskGap(a) {
+            if (!a.coverage || !a.coverage.length) return '<div class="cell-null">无数据</div>';
+            const brokers = Object.keys(a.coverage[0].brokers_mentioning);
+            let html = `<div class="summary-stats">
+                <div class="stat"><div class="stat-num">${a.summary.total_unique_risks}</div><div class="stat-label">唯一风险因子</div></div>
+                <div class="stat"><div class="stat-num alert">${a.summary.coverage_gap_count}</div><div class="stat-label">覆盖盲点</div></div>
+                <div class="stat"><div class="stat-num warn">${a.summary.idiosyncratic_count}</div><div class="stat-label">单一券商提及</div></div>
+                <div class="stat"><div class="stat-num">${a.summary.shared_risk_count}</div><div class="stat-label">多券商共识风险</div></div>
+            </div>`;
+            html += '<table class="matrix"><thead><tr><th>风险因子</th>';
+            brokers.forEach(b => html += `<th>${escapeHtml(b)}</th>`);
+            html += '<th>状态</th></tr></thead><tbody>';
+            a.coverage.forEach(row => {
+                const gapClass = row.is_coverage_gap ? ' style="background: var(--claret-tint);"' : (row.is_idiosyncratic ? ' style="background: var(--amber-tint);"' : '');
+                html += `<tr${gapClass}><td>${escapeHtml(row.risk_factor)}</td>`;
+                brokers.forEach(b => {
+                    const v = row.brokers_mentioning[b];
+                    if (v) html += `<td><span class="cell-yes">✓</span><br><span style="font-size: 0.6875rem; color: var(--ink-muted);">${escapeHtml(v)}</span></td>`;
+                    else html += '<td><span class="cell-no">✗</span></td>';
+                });
+                let status = '';
+                if (row.is_coverage_gap) status = '<span class="artifact-signal signal-alert">盲点</span>';
+                else if (row.is_idiosyncratic) status = '<span class="artifact-signal signal-warn">单一</span>';
+                else status = '<span class="artifact-signal signal-ok">共识</span>';
+                html += `<td>${status}</td></tr>`;
+            });
+            html += '</tbody></table>';
+            return html;
+        }
+
+        // Artifact 6: Methodology Comparison
+        function renderMethodology(a) {
+            let html = '<div class="method-grid">';
+            a.methods.forEach(m => {
+                html += `<div class="method-card">
+                    <div class="method-broker">${escapeHtml(m.broker)} · ${escapeHtml(m.report_date)}</div>
+                    <div class="method-name">${escapeHtml(m.valuation_method || '未明确')}</div>
+                    <div class="tp-card-meta">评级: ${escapeHtml(m.rating || '—')} · 目标价: ${m.target_price === null ? '无' : '¥' + m.target_price}</div>
+                    ${m.verbatim_quote ? `<div class="method-quote">${escapeHtml(m.verbatim_quote)}</div>` : ''}
+                </div>`;
+            });
+            html += '</div>';
+            if (a.signals && a.signals.length) {
+                html += '<div class="signals">';
+                a.signals.forEach(s => {
+                    html += `<div class="signal-card"><strong>${signalLabel(s.signal)}</strong> · ${escapeHtml(s.interpretation)}</div>`;
+                });
+                html += '</div>';
+            }
+            return html;
+        }
+
+        function escapeHtml(s) {
+            if (s === null || s === undefined) return '';
+            return String(s).replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[c]);
+        }
+
+        loadComparison();
+    </script>
+</body>
+</html>

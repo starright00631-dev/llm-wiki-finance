@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICM Marcus — 投研问答</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>ICM Marcus</h1>
+            <p class="subtitle">上传券商研报，获取带 12 重审计的引用答案</p>
+        </header>
+
+        <main>
+            <div class="card">
+                <form id="upload-form" action="/api/upload" method="POST" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="pdf">券商研报 PDF</label>
+                        <input type="file" id="pdf" name="pdf" accept=".pdf" required>
+                        <small>支持 PDF 格式，最大 10MB</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="question">你的问题</label>
+                        <textarea id="question" name="question" rows="3"
+                                  placeholder="例如：目标价是多少？什么条件下证伪？"
+                                  required></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="topic_slug">股票代码（可选）</label>
+                        <input type="text" id="topic_slug" name="topic_slug"
+                               placeholder="例如：600353"
+                               value="company-600353">
+                    </div>
+
+                    <button type="submit" class="btn" id="submit-btn">
+                        提交分析
+                    </button>
+                </form>
+
+                <div id="loading" class="loading" style="display:none;">
+                    <div class="spinner"></div>
+                    <p>正在分析研报，运行 12 重审计门控...（约 30-90 秒）</p>
+                </div>
+
+                <div id="error" class="error" style="display:none;"></div>
+            </div>
+
+            <div class="disclaimer">
+                <strong>⚠️ 非投资建议</strong>
+                <p>本工具仅提供基于公开研报的信息整理与溯源，不构成任何投资建议。
+                   所有数据均来自公开来源，请独立判断并咨询专业顾问。</p>
+            </div>
+
+            <div class="card">
+                <h2>如何使用</h2>
+                <ol>
+                    <li>上传一份券商研究报告 PDF</li>
+                    <li>输入你想了解的问题（如目标价、风险因子）</li>
+                    <li>系统自动提取关键信息并运行 12 重机械审计</li>
+                    <li>查看带引用的答案和完整审计报告</li>
+                </ol>
+                <a href="landing.html" class="btn-secondary">了解更多</a>
+                <a href="demo.html" class="btn-secondary">查看示例</a>
+            </div>
+        </main>
+
+        <footer>
+            <p>ICM Marcus v0.1 · 基于 llm-wiki-finance · <a href="landing.html">关于</a></p>
+        </footer>
+    </div>
+
+    <script>
+        // Form submission via fetch (stay on page, show loading, redirect on success)
+        document.getElementById('upload-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const btn = document.getElementById('submit-btn');
+            const loading = document.getElementById('loading');
+            const errorDiv = document.getElementById('error');
+
+            btn.disabled = true;
+            loading.style.display = 'block';
+            errorDiv.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                // Redirect to result page
+                window.location.href = `/result/${data.result_id}`;
+            } catch (err) {
+                errorDiv.textContent = `错误：${err.message}`;
+                errorDiv.style.display = 'block';
+                btn.disabled = false;
+                loading.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>

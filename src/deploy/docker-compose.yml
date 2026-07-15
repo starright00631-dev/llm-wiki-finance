@@ -1,0 +1,83 @@
+# docker-compose.yml — FinWiki intranet deployment (Build 5)
+#
+# Proposal §build-b5: all data storage and LLM inference within the financial-
+# institution intranet. This compose file runs two services on the same
+# internal network:
+#
+#   finwiki-pipeline  — Build 1 data collection (APScheduler + watchdog + adapters)
+#   finwiki-ollama    — local LLM server for sensitive-data inference
+#
+# No service exposes a port to the host by default; both communicate over the
+# internal `finwiki-net` network. The Ollama model is pulled at startup via the
+# OLLAMA_MODELS env (see ollama_config.yaml for model selection).
+
+services:
+  finwiki-pipeline:
+    build:
+      context: ../..
+      dockerfile: src/deploy/Dockerfile
+    image: finwiki-pipeline:latest
+    container_name: finwiki-pipeline
+    restart: unless-stopped
+    environment:
+      FINWIKI_ROOT: /app
+      OLLAMA_HOST: finwiki-ollama
+      OLLAMA_PORT: "11434"
+      # Cloud LLM keys — ONLY used for post-masking non-sensitive extraction.
+      # Leave unset in a pure-intranet deployment; the pipeline falls back to
+      # the local Ollama LLM for all inference.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      EXA_API_KEY: ${EXA_API_KEY:-}
+    volumes:
+      - finwiki-wiki:/app/wiki
+      - finwiki-raw:/app/raw
+      - finwiki-cache:/app/cache
+      - finwiki-logs:/app/logs
+      - finwiki-inbox:/app/inbox
+    networks:
+      - finwiki-net
+    depends_on:
+      finwiki-ollama:
+        condition: service_healthy
+
+  finwiki-ollama:
+    # Official Ollama image — runs the local LLM server inside the intranet.
+    # Model weights are stored in a named volume so they persist.
+    image: ollama/ollama:latest
+    container_name: finwiki-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+      # Pre-pull the sensitive-data model at startup (see ollama_config.yaml).
+      OLLAMA_MODELS: "qwen2.5:7b"
+    volumes:
+      - finwiki-ollama-models:/root/.ollama
+    networks:
+      - finwiki-net
+    # GPU passthrough — uncomment if the intranet host has a GPU.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  finwiki-wiki:
+  finwiki-raw:
+  finwiki-cache:
+  finwiki-logs:
+  finwiki-inbox:
+  finwiki-ollama-models:
+
+networks:
+  finwiki-net:
+    driver: bridge
+    internal: true  # intranet-only — no egress to the host network by default

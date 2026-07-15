@@ -1,0 +1,2589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FFF1E5">
+    <title>ICM Marcus — 晨会简报 · Morning Brief</title>
+    <script>
+      // HONEST GUARD: file:// protocol breaks absolute-path navigation.
+      // If opened as a file (double-click), redirect to the server.
+      if (window.location.protocol === 'file:') {
+        var f = window.location.pathname.replace(/\\/g,'/').split('/').pop();
+        window.location.replace('http://localhost:3000/' + (f || 'landing.html') + window.location.search + window.location.hash);
+      }
+    </script>
+    <meta name="description" content="ICM Marcus 晨会简报与覆盖列表 — 分析师每日首页。晨会简报、覆盖列表、24小时判决变更、未解矛盾。">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="design.css">
+    <link rel="stylesheet" href="global.css">
+    <style>
+        /* ============================================================
+           ICM Marcus — Morning Brief Dashboard
+           Editorial × Swiss Grid · FT salmon paper aesthetic
+           ============================================================ */
+
+        /* ---- Design tokens (with fallbacks in case design.css lags) ---- */
+        :root {
+            --paper: #FFF1E5;
+            --paper-2: #F2DFCE;
+            --ink: #1A1A1A;
+            --ink-2: #4D4D4D;
+            --ink-muted: #6E6E6E;
+            --rule: #D6D5C7;
+            --rule-strong: #B8B6A3;
+            --claret: #990F3D;
+            --claret-tint: rgba(153, 15, 61, 0.08);
+            --surface: #FFFFFF;
+
+            --forest: #0D5F2A;
+            --forest-tint: rgba(13, 95, 42, 0.10);
+            --amber: #B85C00;
+            --amber-tint: rgba(184, 92, 0, 0.12);
+            --muted: #6E6E6E;
+            --muted-tint: rgba(110, 110, 110, 0.10);
+
+            --t-h1: 40px;
+            --t-h2: 28px;
+            --t-h3: 20px;
+            --t-body: 16px;
+            --t-caption: 11px;
+
+            --font-display: "Fraunces", Georgia, "Songti SC", serif;
+            --font-serif: "Source Serif 4", Georgia, "Songti SC", "STSong", serif;
+            --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            --font-mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+
+            --card-radius: 4px;
+            --badge-radius: 2px;
+            --rule-width: 1px;
+        }
+
+        /* ---- Reset / Base ---- */
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            background: var(--paper);
+            color: var(--ink);
+            font-family: var(--font-serif);
+            font-size: var(--t-body);
+            line-height: 1.55;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            min-height: 100vh;
+            /* Override dark theme from design.css if it loads later */
+            background-image: none !important;
+            background-attachment: initial !important;
+        }
+
+        h1, h2, h3, h4, h5, h6 {
+            font-family: var(--font-display);
+            font-weight: 600;
+            color: var(--ink);
+            letter-spacing: -0.015em;
+            margin: 0;
+        }
+
+        p { margin: 0; }
+        a { color: var(--claret); text-decoration: none; transition: color 150ms ease; }
+        a:hover { color: var(--ink); text-decoration: underline; }
+
+        button {
+            font-family: var(--font-ui);
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: inherit;
+        }
+
+        input, select, textarea {
+            font-family: var(--font-ui);
+            color: var(--ink);
+        }
+
+        ::selection { background: var(--claret); color: #fff; }
+
+        *:focus-visible {
+            outline: 2px solid var(--claret);
+            outline-offset: 2px;
+        }
+
+        /* ---- Layout ---- */
+        .dashboard {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 0 24px 64px;
+        }
+        @media (max-width: 720px) {
+            .dashboard { padding: 0 14px 48px; }
+        }
+
+        /* ---- Topbar ---- */
+        .topbar {
+            border-bottom: var(--rule-width) solid var(--rule);
+            background: var(--paper);
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+        .topbar-inner {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            flex-wrap: wrap;
+        }
+        .topbar-left {
+            display: flex;
+            align-items: baseline;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .brand {
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: 20px;
+            color: var(--ink);
+            letter-spacing: -0.02em;
+            text-decoration: none;
+        }
+        .brand:hover { text-decoration: none; color: var(--claret); }
+        .brand .sep { color: var(--rule-strong); margin: 0 6px; font-weight: 400; }
+        .topbar-section {
+            font-family: var(--font-display);
+            font-size: 17px;
+            font-weight: 500;
+            color: var(--ink);
+        }
+        .topbar-meta {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--ink-muted);
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+        .topbar-meta .sep { color: var(--rule-strong); margin: 0 8px; }
+        .topbar-right { display: flex; align-items: center; gap: 10px; }
+        .demo-badge {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--claret);
+            background: var(--claret-tint);
+            border: 1px solid var(--claret);
+            padding: 3px 8px;
+            border-radius: var(--badge-radius);
+            display: none;
+        }
+        .demo-badge.visible { display: inline-block; }
+        .topbar-link {
+            font-family: var(--font-ui);
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--ink-2);
+            padding: 6px 10px;
+            border-radius: var(--badge-radius);
+            transition: color 150ms ease, background 150ms ease;
+            text-decoration: none;
+        }
+        .topbar-link:hover { color: var(--ink); background: var(--paper-2); text-decoration: none; }
+
+        /* ---- Page header (title row) ---- */
+        .page-head {
+            padding: 36px 0 24px;
+            border-bottom: var(--rule-width) solid var(--rule);
+            margin-bottom: 28px;
+        }
+        .page-head h1 {
+            font-size: var(--t-h1);
+            line-height: 1.1;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .page-head .standfirst {
+            font-family: var(--font-serif);
+            font-size: 17px;
+            color: var(--ink-2);
+            line-height: 1.5;
+            max-width: 720px;
+        }
+        .page-head .byline {
+            margin-top: 14px;
+            display: flex;
+            gap: 24px;
+            flex-wrap: wrap;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .byline-item { display: inline-flex; align-items: center; gap: 6px; }
+        .byline-item .num {
+            font-weight: 700;
+            color: var(--ink);
+            font-size: 13px;
+        }
+
+        /* ---- Grid ---- */
+        .grid-main {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 360px;
+            gap: 28px;
+            margin-bottom: 36px;
+        }
+        @media (max-width: 980px) {
+            .grid-main { grid-template-columns: 1fr; gap: 20px; }
+        }
+
+        /* ---- Card primitive ---- */
+        .card {
+            background: var(--surface);
+            border: var(--rule-width) solid var(--rule);
+            border-radius: var(--card-radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px 18px;
+            border-bottom: var(--rule-width) solid var(--rule);
+            background: var(--surface);
+        }
+        .card-title {
+            font-family: var(--font-ui);
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--ink);
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+        }
+        .card-title .count {
+            font-family: var(--font-mono);
+            color: var(--ink-muted);
+            margin-left: 6px;
+            font-weight: 500;
+        }
+        .card-subtitle {
+            font-family: var(--font-display);
+            font-size: 18px;
+            font-weight: 500;
+            color: var(--ink);
+            margin-top: 2px;
+        }
+        .card-body { padding: 18px; }
+
+        /* ---- Brief card ---- */
+        .brief-card .card-head { padding: 18px 22px 14px; }
+        .brief-card .card-body { padding: 22px; }
+        .brief-meta {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .brief-meta .generated { color: var(--ink-2); }
+        .brief-refresh {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-family: var(--font-ui);
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--ink-2);
+            padding: 6px 10px;
+            border: 1px solid var(--rule);
+            border-radius: var(--badge-radius);
+            background: var(--surface);
+            transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
+            cursor: pointer;
+        }
+        .brief-refresh:hover { color: var(--claret); border-color: var(--claret); }
+        .brief-refresh:disabled { opacity: 0.6; cursor: wait; }
+        .brief-refresh .spin {
+            width: 12px; height: 12px;
+            border: 1.5px solid var(--rule-strong);
+            border-top-color: var(--claret);
+            border-radius: 50%;
+            animation: briefSpin 700ms linear infinite;
+            display: none;
+        }
+        .brief-refresh.loading .spin { display: inline-block; }
+        @keyframes briefSpin { to { transform: rotate(360deg); } }
+
+        .brief-prose {
+            font-family: var(--font-serif);
+            font-size: 17px;
+            line-height: 1.7;
+            color: var(--ink);
+            max-width: 720px;
+        }
+        .brief-prose h1,
+        .brief-prose h2,
+        .brief-prose h3 {
+            font-family: var(--font-display);
+            margin: 22px 0 8px;
+            line-height: 1.2;
+        }
+        .brief-prose h1 { font-size: 24px; font-weight: 600; }
+        .brief-prose h2 { font-size: 20px; font-weight: 600; }
+        .brief-prose h3 { font-size: 17px; font-weight: 600; }
+        .brief-prose p { margin: 0 0 12px; }
+        .brief-prose ul, .brief-prose ol { margin: 0 0 12px; padding-left: 22px; }
+        .brief-prose li { margin-bottom: 4px; }
+        .brief-prose strong { font-weight: 600; color: var(--ink); }
+        .brief-prose em { font-style: italic; }
+        .brief-prose blockquote {
+            margin: 12px 0;
+            padding: 6px 0 6px 14px;
+            border-left: 2px solid var(--claret);
+            font-style: italic;
+            color: var(--ink-2);
+        }
+        .brief-prose code {
+            font-family: var(--font-mono);
+            font-size: 14px;
+            background: var(--paper-2);
+            padding: 1px 5px;
+            border-radius: 2px;
+        }
+        .brief-prose a { color: var(--claret); text-decoration: underline; text-underline-offset: 2px; }
+        .brief-prose hr {
+            border: 0;
+            border-top: var(--rule-width) solid var(--rule);
+            margin: 18px 0;
+        }
+        .brief-loading {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 8px 0;
+        }
+
+        /* ---- Watchlist card ---- */
+        .watchlist-card .card-head { padding: 14px 18px; }
+        .watchlist-list {
+            display: flex;
+            flex-direction: column;
+        }
+        .watch-item {
+            display: grid;
+            grid-template-columns: 80px 1fr auto;
+            gap: 12px;
+            padding: 12px 18px;
+            border-bottom: var(--rule-width) solid var(--rule);
+            align-items: center;
+            transition: background 150ms ease;
+            cursor: pointer;
+            text-decoration: none;
+            color: inherit;
+        }
+        .watch-item:last-of-type { border-bottom: 0; }
+        .watch-item:hover { background: var(--paper); text-decoration: none; color: inherit; }
+        .watch-ticker {
+            font-family: var(--font-mono);
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--ink);
+            letter-spacing: 0.02em;
+        }
+        .watch-name {
+            font-family: var(--font-display);
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--ink);
+            line-height: 1.25;
+        }
+        .watch-meta {
+            font-family: var(--font-ui);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-top: 3px;
+        }
+        .watch-meta .sep { color: var(--rule-strong); margin: 0 5px; }
+        .watch-alerts {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 7px;
+            border-radius: var(--badge-radius);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            white-space: nowrap;
+        }
+        .watch-alerts.zero { color: var(--ink-muted); background: var(--muted-tint); border: 1px solid var(--rule); }
+        .watch-alerts.some { color: var(--amber); background: var(--amber-tint); border: 1px solid var(--amber); }
+        .watch-alerts.high { color: var(--claret); background: var(--claret-tint); border: 1px solid var(--claret); }
+        /* Disabled (no-research) watch item: honest non-clickable state */
+        .watch-item.disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+            background: var(--paper);
+        }
+        .watch-item.disabled:hover { background: var(--paper); }
+        .watch-no-research {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 4px 8px;
+            border-radius: var(--badge-radius);
+            color: var(--muted);
+            background: var(--muted-tint);
+            border: 1px solid var(--rule);
+            white-space: nowrap;
+        }
+        .watch-empty {
+            padding: 24px 18px;
+            font-family: var(--font-serif);
+            font-size: 14px;
+            color: var(--ink-muted);
+            text-align: center;
+            font-style: italic;
+        }
+        .watchlist-footer {
+            border-top: var(--rule-width) solid var(--rule);
+            padding: 12px 18px;
+        }
+        .btn-add {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-family: var(--font-ui);
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--claret);
+            padding: 8px 12px;
+            border: 1px solid var(--claret);
+            border-radius: var(--badge-radius);
+            background: var(--surface);
+            transition: background 150ms ease, color 150ms ease;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .btn-add:hover { background: var(--claret); color: #fff; text-decoration: none; }
+        .btn-add .plus { font-family: var(--font-mono); font-size: 14px; line-height: 1; }
+
+        /* ---- Section row (full-width card) ---- */
+        .section-row { margin-bottom: 28px; }
+        .row-list { display: flex; flex-direction: column; }
+        .row-item {
+            display: grid;
+            grid-template-columns: 130px 1fr auto;
+            gap: 16px;
+            padding: 14px 18px;
+            border-bottom: var(--rule-width) solid var(--rule);
+            align-items: center;
+        }
+        .row-item:last-of-type { border-bottom: 0; }
+        .row-item-time {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .row-item-body {
+            font-family: var(--font-serif);
+            font-size: 15px;
+            color: var(--ink);
+            line-height: 1.5;
+        }
+        .row-item-body .entity {
+            font-family: var(--font-display);
+            font-weight: 600;
+            color: var(--ink);
+            margin-right: 6px;
+        }
+        .row-item-body .detail { color: var(--ink-2); }
+        .row-item-action {
+            font-family: var(--font-ui);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .row-item-action a { color: var(--claret); text-decoration: none; }
+        .row-item-action a:hover { text-decoration: underline; }
+        .row-empty {
+            padding: 22px 18px;
+            font-family: var(--font-serif);
+            font-size: 14px;
+            color: var(--ink-muted);
+            text-align: center;
+            font-style: italic;
+        }
+
+        /* ---- Verdict badge ---- */
+        .verdict {
+            display: inline-flex;
+            align-items: center;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 4px 8px;
+            border-radius: var(--badge-radius);
+            border: 1px solid currentColor;
+            white-space: nowrap;
+            line-height: 1;
+        }
+        .verdict-supported { color: var(--forest); background: var(--forest-tint); }
+        .verdict-contradicted { color: var(--claret); background: var(--claret-tint); }
+        .verdict-weakened { color: var(--amber); background: var(--amber-tint); }
+        .verdict-unresolved { color: var(--muted); background: var(--muted-tint); }
+
+        /* ---- Severity badge ---- */
+        .severity {
+            display: inline-flex;
+            align-items: center;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 4px 8px;
+            border-radius: var(--badge-radius);
+            border: 1px solid currentColor;
+            white-space: nowrap;
+            line-height: 1;
+        }
+        .severity-high { color: var(--claret); background: var(--claret-tint); }
+        .severity-med { color: var(--amber); background: var(--amber-tint); }
+        .severity-low { color: var(--muted); background: var(--muted-tint); }
+
+        /* ---- Contradiction row ---- */
+        .contra-item {
+            display: grid;
+            grid-template-columns: 70px 1fr;
+            gap: 16px;
+            padding: 14px 18px;
+            border-bottom: var(--rule-width) solid var(--rule);
+            align-items: start;
+        }
+        .contra-item:last-of-type { border-bottom: 0; }
+        .contra-body {
+            font-family: var(--font-serif);
+            font-size: 15px;
+            color: var(--ink);
+            line-height: 1.55;
+        }
+        .contra-entity {
+            font-family: var(--font-display);
+            font-weight: 600;
+            color: var(--ink);
+        }
+        .contra-claim {
+            display: block;
+            margin-top: 6px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--ink-2);
+            line-height: 1.5;
+        }
+        .contra-claim .src { color: var(--ink-muted); }
+        .contra-claim .vs { color: var(--claret); font-weight: 700; margin: 0 4px; }
+
+        /* ---- Quick actions ---- */
+        .actions-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0;
+        }
+        @media (max-width: 720px) {
+            .actions-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        .action-tile {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 20px 18px;
+            border-right: var(--rule-width) solid var(--rule);
+            border-bottom: var(--rule-width) solid var(--rule);
+            text-decoration: none;
+            color: inherit;
+            transition: background 150ms ease;
+            min-height: 96px;
+        }
+        .action-tile:nth-child(4n) { border-right: 0; }
+        .action-tile:nth-last-child(-n+2) { border-bottom: 0; }
+        @media (max-width: 720px) {
+            .action-tile { border-right: var(--rule-width) solid var(--rule); }
+            .action-tile:nth-child(2n) { border-right: 0; }
+            .action-tile:nth-last-child(-n+2) { border-bottom: var(--rule-width) solid var(--rule); }
+            .action-tile:nth-last-child(-n+1) { border-bottom: 0; }
+        }
+        .action-tile:hover { background: var(--paper); text-decoration: none; color: inherit; }
+        .action-label {
+            font-family: var(--font-display);
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--ink);
+        }
+        .action-desc {
+            font-family: var(--font-ui);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .action-arrow {
+            margin-top: auto;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--claret);
+            font-weight: 700;
+        }
+
+        /* ---- Footer ---- */
+        .footer {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 28px 24px 40px;
+            border-top: var(--rule-width) solid var(--rule);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .footer .sep { color: var(--rule-strong); margin: 0 8px; }
+        .footer a { color: var(--ink-muted); }
+        .footer a:hover { color: var(--claret); }
+
+        /* ---- Modal ---- */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(26, 26, 26, 0.55);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 150ms ease;
+        }
+        .modal-overlay.open { opacity: 1; pointer-events: auto; }
+        /* Defang design.css auto-animation (modal-overlay-in forwards) for the
+           static #addModal only. Without this, the animation forces opacity:1
+           on page load while pointer-events:none stays — visible-but-unclickable
+           "dead popup". Scoped to #addModal so dynamic modals created by
+           global.js (Cmd+K palette, shortcuts, about) still animate normally. */
+        #addModal { animation: none; }
+        .modal {
+            background: var(--surface);
+            border: var(--rule-width) solid var(--rule-strong);
+            border-radius: var(--card-radius);
+            width: 100%;
+            max-width: 460px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transform: translateY(8px);
+            transition: transform 150ms ease;
+        }
+        .modal-overlay.open .modal { transform: translateY(0); }
+        .modal-head {
+            padding: 16px 20px;
+            border-bottom: var(--rule-width) solid var(--rule);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .modal-title {
+            font-family: var(--font-display);
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--ink);
+        }
+        .modal-close {
+            font-family: var(--font-ui);
+            font-size: 20px;
+            color: var(--ink-muted);
+            width: 28px; height: 28px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: var(--badge-radius);
+            transition: color 150ms ease, background 150ms ease;
+            line-height: 1;
+        }
+        .modal-close:hover { color: var(--ink); background: var(--paper); }
+        .modal-body { padding: 18px 20px; }
+        .modal-footer {
+            padding: 14px 20px;
+            border-top: var(--rule-width) solid var(--rule);
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            background: var(--paper);
+        }
+
+        /* ---- Form ---- */
+        .form-row { margin-bottom: 14px; }
+        .form-label {
+            display: block;
+            font-family: var(--font-ui);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--ink);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 6px;
+        }
+        .form-input, .form-select {
+            width: 100%;
+            font-family: var(--font-ui);
+            font-size: 14px;
+            color: var(--ink);
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            border-radius: var(--badge-radius);
+            padding: 9px 12px;
+            transition: border-color 150ms ease, box-shadow 150ms ease;
+        }
+        .form-input.mono { font-family: var(--font-mono); letter-spacing: 0.02em; }
+        .form-input:focus, .form-select:focus {
+            outline: none;
+            border-color: var(--claret);
+            box-shadow: 0 0 0 3px var(--claret-tint);
+        }
+        .form-select {
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231A1A1A' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 32px;
+            cursor: pointer;
+        }
+        .form-error {
+            font-family: var(--font-ui);
+            font-size: 12px;
+            color: var(--claret);
+            margin-top: 8px;
+            min-height: 14px;
+        }
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-family: var(--font-ui);
+            font-size: 13px;
+            font-weight: 600;
+            color: #fff;
+            background: var(--claret);
+            border: 1px solid var(--claret);
+            padding: 9px 16px;
+            border-radius: var(--badge-radius);
+            cursor: pointer;
+            transition: background 150ms ease;
+            min-height: 36px;
+        }
+        .btn-primary:hover { background: #7A0C30; border-color: #7A0C30; }
+        .btn-primary:disabled { opacity: 0.5; cursor: wait; }
+        .btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-family: var(--font-ui);
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--ink-2);
+            background: var(--surface);
+            border: 1px solid var(--rule-strong);
+            padding: 9px 16px;
+            border-radius: var(--badge-radius);
+            cursor: pointer;
+            transition: color 150ms ease, border-color 150ms ease;
+            min-height: 36px;
+        }
+        .btn-secondary:hover { color: var(--ink); border-color: var(--ink); }
+
+        /* ---- Toast ---- */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 200;
+            background: var(--ink);
+            color: var(--paper);
+            font-family: var(--font-ui);
+            font-size: 13px;
+            padding: 12px 18px;
+            border-radius: var(--card-radius);
+            box-shadow: 0 8px 24px -6px rgba(0,0,0,0.3);
+            opacity: 0;
+            transform: translateY(8px);
+            transition: opacity 150ms ease, transform 150ms ease;
+            pointer-events: none;
+            max-width: 340px;
+        }
+        .toast.visible { opacity: 1; transform: translateY(0); }
+        .toast.error { background: var(--claret); color: #fff; }
+
+        /* ---- Reduced motion ---- */
+        @media (prefers-reduced-motion: reduce) {
+            * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+        }
+
+        /* ---- Ticker Brief (single-ticker multi-broker brief) ---- */
+        .ticker-brief-controls {
+            display: flex;
+            gap: 12px;
+            align-items: stretch;
+            padding: 18px 22px;
+            border-bottom: var(--rule-width) solid var(--rule);
+        }
+        .ticker-brief-controls .form-select { max-width: 360px; }
+        .ticker-brief-body { padding: 22px; }
+        .brief-block { margin-bottom: 22px; }
+        .brief-block:last-child { margin-bottom: 0; }
+        .brief-block-title {
+            font-family: var(--font-ui);
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 10px;
+            padding-bottom: 6px;
+            border-bottom: var(--rule-width) solid var(--rule);
+        }
+        .brief-kv {
+            font-family: var(--font-serif);
+            font-size: 15px;
+            color: var(--ink);
+            line-height: 1.6;
+        }
+        .brief-kv .label { color: var(--ink-muted); font-family: var(--font-ui); font-size: 13px; }
+        .brief-kv .num { font-family: var(--font-mono); font-weight: 600; }
+        .brief-audit-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 0;
+            font-family: var(--font-serif);
+            font-size: 14px;
+        }
+        .brief-audit-row .paper-name {
+            flex: 1;
+            color: var(--ink-2);
+            font-size: 13px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .brief-synthesis {
+            font-family: var(--font-serif);
+            font-size: 15px;
+            color: var(--ink);
+            line-height: 1.65;
+        }
+        .brief-synthesis .llm-mode {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 8px;
+        }
+        .brief-articles {
+            margin-top: 12px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+        }
+        .brief-articles .art-item { display: block; padding: 2px 0; }
+        .skeleton {
+            background: linear-gradient(90deg, var(--paper-2) 0%, var(--paper) 50%, var(--paper-2) 100%);
+            background-size: 200% 100%;
+            animation: skeletonShimmer 1.4s ease-in-out infinite;
+            border-radius: var(--badge-radius);
+            height: 14px;
+            margin: 8px 0;
+        }
+        .skeleton.w-60 { width: 60%; }
+        .skeleton.w-80 { width: 80%; }
+        .skeleton.w-100 { width: 100%; }
+        @keyframes skeletonShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .brief-error {
+            font-family: var(--font-serif);
+            font-size: 14px;
+            color: var(--claret);
+            font-style: italic;
+        }
+        .brief-empty {
+            font-family: var(--font-serif);
+            font-size: 14px;
+            color: var(--ink-muted);
+            font-style: italic;
+            text-align: center;
+            padding: 24px 0;
+        }
+
+        /* ---- Compliance audit trail ---- */
+        .compliance-audit-body { padding: 22px; }
+        .compliance-stats {
+            display: flex;
+            gap: 2rem;
+            margin-bottom: 16px;
+            justify-content: center;
+        }
+        .compliance-stat {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+        .compliance-stat .stat-num {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--ink);
+        }
+        .compliance-stat .stat-label {
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .compliance-log table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8125rem;
+        }
+        .compliance-log th {
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            text-align: left;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--rule);
+        }
+        .compliance-log td {
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--rule);
+            color: var(--ink-2);
+        }
+        .compliance-log .verdict-intercept {
+            color: var(--claret);
+            font-weight: 600;
+        }
+        .compliance-log .verdict-pass {
+            color: var(--forest);
+        }
+        .compliance-empty {
+            font-family: var(--font-serif);
+            font-size: 13px;
+            color: var(--ink-muted);
+            font-style: italic;
+            text-align: center;
+            padding: 16px 0;
+        }
+
+        /* ---- Staleness alert banner ---- */
+        .staleness-alert {
+            border: 1px solid var(--amber);
+            background: var(--amber-tint);
+            border-radius: var(--card-radius);
+            padding: 14px 18px;
+            margin-bottom: 24px;
+            display: none;
+        }
+        .staleness-alert.visible { display: block; }
+        .staleness-alert-head {
+            font-family: var(--font-ui);
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--amber);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .staleness-alert-head .alert-icon { font-size: 16px; }
+        .staleness-alert-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .staleness-alert-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-family: var(--font-ui);
+            font-size: 13px;
+            color: var(--ink-2);
+        }
+        .staleness-alert-item .stk-ticker {
+            font-family: var(--font-mono);
+            font-weight: 700;
+            color: var(--ink);
+            font-size: 12px;
+        }
+        .staleness-alert-item .stk-name { flex: 1; min-width: 0; }
+        .staleness-alert-item .stk-date {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+        }
+        .staleness-alert-item .btn-update {
+            font-family: var(--font-ui);
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--claret);
+            border: 1px solid var(--claret);
+            padding: 3px 10px;
+            border-radius: var(--badge-radius);
+            background: var(--surface);
+            cursor: pointer;
+            text-decoration: none;
+            transition: background 150ms ease, color 150ms ease;
+        }
+        .staleness-alert-item .btn-update:hover {
+            background: var(--claret);
+            color: #fff;
+            text-decoration: none;
+        }
+
+        /* ---- Health dot ---- */
+        .health-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+            vertical-align: middle;
+            background: var(--rule-strong);
+        }
+        .health-dot.green { background: var(--forest); }
+        .health-dot.yellow { background: var(--amber); }
+        .health-dot.red { background: var(--claret); }
+        .health-dot.unknown { background: var(--rule-strong); }
+
+        /* ---- Watchlist consensus mini-card ---- */
+        .watch-consensus {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed var(--rule);
+        }
+        .watch-consensus-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+        }
+        .watch-consensus-row .label { text-transform: uppercase; letter-spacing: 0.04em; }
+        .watch-consensus-row .val {
+            font-weight: 700;
+            color: var(--ink);
+            font-size: 12px;
+        }
+        .watch-consensus-row .val.tp { color: var(--claret); }
+        .watch-consensus-row .val.rating { color: var(--forest); }
+
+        /* ---- Watchlist staleness badge ---- */
+        .watch-staleness-badge {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 2px 6px;
+            border-radius: var(--badge-radius);
+            border: 1px solid var(--rule-strong);
+            color: var(--ink-muted);
+            background: var(--surface);
+        }
+        .watch-staleness-badge.fresh { color: var(--forest); border-color: var(--forest); background: var(--forest-tint); }
+        .watch-staleness-badge.stale { color: var(--amber); border-color: var(--amber); background: var(--amber-tint); }
+        .watch-staleness-badge.very_stale { color: var(--claret); border-color: var(--claret); background: var(--claret-tint); }
+
+        /* ---- Watchlist add-report / missing-since ---- */
+        .watch-add-report {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-family: var(--font-ui);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--claret);
+            border: 1px solid var(--claret);
+            padding: 3px 8px;
+            border-radius: var(--badge-radius);
+            background: var(--surface);
+            cursor: pointer;
+            text-decoration: none;
+            margin-top: 6px;
+            transition: background 150ms ease, color 150ms ease;
+        }
+        .watch-add-report:hover { background: var(--claret); color: #fff; text-decoration: none; }
+        .watch-missing-since {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--ink-muted);
+            margin-top: 4px;
+        }
+
+        /* ---- Consensus table card ---- */
+        .consensus-card { margin-bottom: 28px; }
+        .consensus-card .card-head { padding: 14px 18px; }
+        .consensus-meta {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .consensus-table-wrap {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .consensus-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: var(--font-ui);
+            font-size: 13px;
+        }
+        .consensus-table thead th {
+            text-align: left;
+            padding: 10px 14px;
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            border-bottom: 2px solid var(--ink);
+            white-space: nowrap;
+            cursor: pointer;
+            user-select: none;
+            position: relative;
+            padding-right: 22px;
+        }
+        .consensus-table thead th[data-sort]:hover { color: var(--ink); }
+        .consensus-table thead th.sorted-asc::after {
+            content: '▲';
+            position: absolute;
+            right: 8px;
+            font-size: 9px;
+            color: var(--claret);
+        }
+        .consensus-table thead th.sorted-desc::after {
+            content: '▼';
+            position: absolute;
+            right: 8px;
+            font-size: 9px;
+            color: var(--claret);
+        }
+        .consensus-table thead th.no-sort { cursor: default; }
+        .consensus-table tbody tr {
+            border-bottom: 1px solid var(--rule);
+            transition: background 100ms ease;
+        }
+        .consensus-table tbody tr:hover { background: var(--paper-2); }
+        .consensus-table tbody tr.row-green { border-left: 3px solid var(--forest); }
+        .consensus-table tbody tr.row-amber { border-left: 3px solid var(--amber); }
+        .consensus-table tbody tr.row-red { border-left: 3px solid var(--claret); }
+        .consensus-table tbody tr.row-unknown { border-left: 3px solid var(--rule-strong); }
+        .consensus-table tbody td {
+            padding: 10px 14px;
+            vertical-align: middle;
+            color: var(--ink-2);
+        }
+        .consensus-table td.cell-ticker {
+            font-family: var(--font-mono);
+            font-weight: 700;
+            color: var(--ink);
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .consensus-table td.cell-name { color: var(--ink); font-weight: 500; }
+        .consensus-table td.cell-tp {
+            font-family: var(--font-mono);
+            font-weight: 700;
+            color: var(--claret);
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        .consensus-table td.cell-rating {
+            font-family: var(--font-ui);
+            font-weight: 600;
+            color: var(--forest);
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .consensus-table td.cell-brokers {
+            font-family: var(--font-mono);
+            font-weight: 600;
+            color: var(--ink);
+            text-align: center;
+            font-size: 12px;
+        }
+        .consensus-table td.cell-date {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--ink-muted);
+            white-space: nowrap;
+        }
+        .consensus-table td.cell-status { white-space: nowrap; }
+        .consensus-table td.cell-action { white-space: nowrap; text-align: right; }
+        .consensus-table td.cell-action a {
+            font-family: var(--font-ui);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--claret);
+            text-decoration: none;
+            border: 1px solid var(--claret);
+            padding: 3px 8px;
+            border-radius: var(--badge-radius);
+            background: var(--surface);
+            transition: background 150ms ease, color 150ms ease;
+        }
+        .consensus-table td.cell-action a:hover {
+            background: var(--claret);
+            color: #fff;
+            text-decoration: none;
+        }
+        .consensus-empty {
+            text-align: center;
+            padding: 24px 0;
+            font-family: var(--font-serif);
+            font-size: 14px;
+            color: var(--ink-muted);
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- =================== TOPBAR =================== -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="topbar-left">
+                <a href="landing.html" class="brand">ICM Marcus<span class="sep">·</span><span class="topbar-section">晨会简报</span></a>
+                <span class="topbar-meta">
+                    <span id="topbarDate">2026年7月4日</span>
+                    <span class="sep">·</span>
+                    <span id="topbarTime">07:00</span>
+                </span>
+            </div>
+            <div class="topbar-right">
+                <span class="demo-badge" id="demoBadge">DEMO</span>
+                <a href="compare.html" class="topbar-link">比较</a>
+                <a href="wiki.html" class="topbar-link">Wiki</a>
+                <a href="query.html" class="topbar-link">查询</a>
+                <a href="upload.html" class="topbar-link">摄入</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard">
+
+        <!-- =================== STALENESS ALERT BANNER =================== -->
+        <div class="staleness-alert" id="stalenessAlert" role="alert" aria-live="polite">
+            <div class="staleness-alert-head">
+                <span class="alert-icon" aria-hidden="true">⚠</span>
+                <span id="stalenessAlertTitle">N 只股票研究覆盖已过期</span>
+            </div>
+            <div class="staleness-alert-list" id="stalenessAlertList"></div>
+        </div>
+
+        <!-- =================== PAGE HEAD =================== -->
+        <section class="page-head">
+            <h1>晨会简报 · Morning Brief</h1>
+            <p class="standfirst">分析师每日首页 — 覆盖列表、24小时判决变更与未解矛盾的一体化视图。所有结论可溯源至原始研报。</p>
+            <div class="byline">
+                <span class="byline-item">LLM MODE <span class="num" id="bylineMode">—</span></span>
+                <span class="byline-item">COVERED <span class="num" id="bylineCoverage">0</span></span>
+                <span class="byline-item">SOURCES <span class="num" id="bylineSources">0</span></span>
+                <span class="byline-item">CONTRADICTIONS <span class="num" id="bylineContra">0</span></span>
+            </div>
+        </section>
+
+        <!-- =================== MAIN GRID: BRIEF + WATCHLIST =================== -->
+        <div class="grid-main">
+
+            <!-- Morning Brief -->
+            <section class="card brief-card" aria-labelledby="briefTitle">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title" id="briefTitle">MORNING BRIEF<span class="count" id="briefDate">— 2026-07-04</span></div>
+                        <div class="brief-meta">
+                            <span class="generated" id="briefGenerated">GENERATED —</span>
+                        </div>
+                    </div>
+                    <button class="brief-refresh" id="briefRefresh" type="button" aria-label="重新生成晨会简报">
+                        <span class="spin" aria-hidden="true"></span>
+                        <span class="label">重新生成</span>
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="brief-prose" id="briefBody">
+                        <div class="brief-loading">LOADING BRIEF…</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Watchlist -->
+            <aside class="card watchlist-card" aria-labelledby="watchlistTitle">
+                <div class="card-head">
+                    <div class="card-title" id="watchlistTitle">覆盖列表<span class="count" id="watchlistCount">(0)</span></div>
+                    <a href="wiki.html" class="topbar-link">全部</a>
+                </div>
+                <div class="watchlist-list" id="watchlistList">
+                    <div class="watch-empty">LOADING…</div>
+                </div>
+                <div class="watchlist-footer">
+                    <button class="btn-add" id="openAddModal" type="button">
+                        <span class="plus" aria-hidden="true">+</span>
+                        <span>添加标的</span>
+                    </button>
+                </div>
+            </aside>
+
+        </div>
+
+        <!-- =================== COVERAGE CONSENSUS TABLE =================== -->
+        <section class="card consensus-card" aria-labelledby="consensusTitle">
+            <div class="card-head">
+                <div class="card-title" id="consensusTitle">覆盖共识 · COVERAGE CONSENSUS<span class="count" id="consensusCount">(0)</span></div>
+                <span class="consensus-meta" id="consensusUpdated">—</span>
+            </div>
+            <div class="consensus-table-wrap">
+                <table class="consensus-table" id="consensusTable">
+                    <thead>
+                        <tr>
+                            <th data-sort="ticker" data-type="string">Ticker</th>
+                            <th data-sort="name" data-type="string">Name</th>
+                            <th data-sort="last_target_price" data-type="number">TP Consensus</th>
+                            <th data-sort="last_rating" data-type="string">Rating</th>
+                            <th data-sort="broker_count" data-type="number"># Brokers</th>
+                            <th data-sort="last_report_date" data-type="date">Last Report</th>
+                            <th data-sort="health" data-type="string">Status</th>
+                            <th class="no-sort">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="consensusBody">
+                        <tr><td colspan="8" class="consensus-empty">LOADING…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- =================== VERDICT CHANGES (24h) =================== -->
+        <section class="card section-row" aria-labelledby="verdictTitle">
+            <div class="card-head">
+                <div class="card-title" id="verdictTitle">24H 变更 · VERDICT CHANGES</div>
+                <span class="topbar-meta" id="verdictCount">0 ITEMS</span>
+            </div>
+            <div class="row-list" id="verdictList">
+                <div class="row-empty">LOADING…</div>
+            </div>
+        </section>
+
+        <!-- =================== CONTRADICTIONS =================== -->
+        <section class="card section-row" aria-labelledby="contraTitle">
+            <div class="card-head">
+                <div class="card-title" id="contraTitle">未解矛盾 · CONTRADICTIONS</div>
+                <span class="topbar-meta" id="contraCount">0 ITEMS</span>
+            </div>
+            <div class="row-list" id="contraList">
+                <div class="row-empty">LOADING…</div>
+            </div>
+        </section>
+
+        <!-- =================== QUICK ACTIONS =================== -->
+        <section class="card section-row" aria-labelledby="actionsTitle">
+            <div class="card-head">
+                <div class="card-title" id="actionsTitle">快速操作 · QUICK ACTIONS</div>
+            </div>
+            <div class="actions-grid">
+                <a class="action-tile" href="upload.html">
+                    <span class="action-desc">01 · INGEST</span>
+                    <span class="action-label">摄入研报</span>
+                    <span class="action-arrow">PDF / URL →</span>
+                </a>
+                <a class="action-tile" href="query.html">
+                    <span class="action-desc">02 · QUERY</span>
+                    <span class="action-label">查询知识库</span>
+                    <span class="action-arrow">带引用答案 →</span>
+                </a>
+                <a class="action-tile" href="wiki.html">
+                    <span class="action-desc">03 · BROWSE</span>
+                    <span class="action-label">浏览 Wiki</span>
+                    <span class="action-arrow">知识图谱 →</span>
+                </a>
+                <a class="action-tile" href="demo.html">
+                    <span class="action-desc">04 · EXPORT</span>
+                    <span class="action-label">导出 Excel</span>
+                    <span class="action-arrow">示例报告 →</span>
+                </a>
+            </div>
+        </section>
+
+        <!-- =================== TICKER BRIEF (single-ticker multi-broker) =================== -->
+        <section class="card section-row" aria-labelledby="tickerBriefTitle">
+            <div class="card-head">
+                <div class="card-title" id="tickerBriefTitle">单票简报 · TICKER BRIEF</div>
+                <span class="topbar-meta" id="tickerBriefMeta">CONSENSUS + AUDIT + LLM</span>
+            </div>
+            <div class="ticker-brief-controls">
+                <select class="form-select" id="tickerBriefSelect" aria-label="选择标的">
+                    <option value="">— 选择标的 —</option>
+                </select>
+                <button class="btn-primary" id="tickerBriefBtn" type="button">
+                    <span>生成简报</span>
+                </button>
+            </div>
+            <div class="ticker-brief-body" id="tickerBriefBody">
+                <div class="brief-empty">选择标的后点击「生成简报」</div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- =================== COMPLIANCE AUDIT TRAIL =================== -->
+    <!-- Honesty signal: proves PII/sensitive content is intercepted before raw/.
+         This is what differentiates ICM-Marcus from "alpha engine" — every
+         upload goes through ComplianceGate, and the audit trail is visible. -->
+    <section class="card section-row" id="complianceAuditCard" aria-labelledby="complianceTitle">
+        <div class="card-head">
+            <div class="card-title" id="complianceTitle">合规审计 · COMPLIANCE AUDIT TRAIL</div>
+            <span class="topbar-meta" id="complianceMeta">REAL-TIME · ZERO MOCK</span>
+        </div>
+        <div class="compliance-audit-body" id="complianceAuditBody">
+            <div class="brief-empty">加载中…</div>
+        </div>
+    </section>
+
+    <!-- =================== FOOTER =================== -->
+    <footer class="footer">
+        <div>
+            <span>非投资建议 · NOT INVESTMENT ADVICE</span>
+            <span class="sep">·</span>
+            <span>ICM Marcus v2.0</span>
+            <span class="sep">·</span>
+            <span>Editorial × Swiss Grid</span>
+        </div>
+        <div>
+            <a href="landing.html">首页</a>
+            <span class="sep">·</span>
+            <a href="wiki.html">Wiki</a>
+            <span class="sep">·</span>
+            <a href="upload.html">摄入</a>
+        </div>
+    </footer>
+
+    <!-- =================== ADD-TO-WATCHLIST MODAL =================== -->
+    <div class="modal-overlay" id="addModal" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+        <div class="modal">
+            <div class="modal-head">
+                <div class="modal-title" id="addModalTitle">添加覆盖标的</div>
+                <button class="modal-close" id="addModalClose" type="button" aria-label="关闭">×</button>
+            </div>
+            <form id="addForm" novalidate>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <label class="form-label" for="fTicker">TICKER · 代码</label>
+                        <input class="form-input mono" id="fTicker" name="ticker" type="text" placeholder="600519" maxlength="12" required autocomplete="off">
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="fName">NAME · 名称</label>
+                        <input class="form-input" id="fName" name="name" type="text" placeholder="贵州茅台" maxlength="40" required autocomplete="off">
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="fSector">SECTOR · 行业</label>
+                        <input class="form-input" id="fSector" name="sector" type="text" placeholder="食品饮料" maxlength="30" required autocomplete="off">
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="fPriority">PRIORITY · 优先级</label>
+                        <select class="form-select" id="fPriority" name="priority" required>
+                            <option value="tier1">TIER 1 — 核心覆盖</option>
+                            <option value="tier2" selected>TIER 2 — 持续跟踪</option>
+                            <option value="tier3">TIER 3 — 机会型</option>
+                        </select>
+                    </div>
+                    <div class="form-error" id="addError"></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="addCancel" type="button">取消</button>
+                    <button class="btn-primary" id="addSubmit" type="submit">
+                        <span>添加</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =================== TOAST =================== -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- =================== PAGE SCRIPT =================== -->
+    <script>
+    (function () {
+        'use strict';
+
+        /* ============================================================
+           1. (removed) MOCK DATA — deleted as faking-defect fix.
+              First paint now uses renderEmpty(); fetch failures also
+              fall back to the honest empty state. The DEMO badge
+              element is retained in the DOM for any future explicit
+              test-mode fallback, but no fabricated data is rendered.
+           ============================================================ */
+
+        /* ============================================================
+           2. UTILITIES
+           ============================================================ */
+        function el(id) { return document.getElementById(id); }
+        function escapeHtml(s) {
+            if (s == null) return '';
+            return String(s).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        // Minimal, safe markdown → HTML renderer (headings, bold, italic, blockquote, lists, hr, code, links).
+        function renderMarkdown(md) {
+            if (!md) return '';
+            var lines = String(md).split(/\r?\n/);
+            var html = [];
+            var inUl = false, inOl = false;
+            function closeLists() {
+                if (inUl) { html.push('</ul>'); inUl = false; }
+                if (inOl) { html.push('</ol>'); inOl = false; }
+            }
+            function inline(s) {
+                // Escape first
+                s = escapeHtml(s);
+                // Inline code
+                s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+                // Bold
+                s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+                // Italic (avoid touching ** by requiring non-* boundary)
+                s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+                // Links [text](url)
+                s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, text, url) {
+                    // Only allow http(s) and absolute paths
+                    if (/^https?:\/\//i.test(url) || /^\//.test(url)) {
+                        return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + text + '</a>';
+                    }
+                    return text;
+                });
+                return s;
+            }
+            for (var i = 0; i < lines.length; i++) {
+                var line = lines[i];
+                if (/^\s*$/.test(line)) { closeLists(); continue; }
+                // Headings
+                var h = line.match(/^(#{1,3})\s+(.*)$/);
+                if (h) {
+                    closeLists();
+                    var level = h[1].length;
+                    html.push('<h' + level + '>' + inline(h[2]) + '</h' + level + '>');
+                    continue;
+                }
+                // HR
+                if (/^\s*---+\s*$/.test(line) || /^\s*\*\*\*+\s*$/.test(line)) {
+                    closeLists();
+                    html.push('<hr>');
+                    continue;
+                }
+                // Blockquote
+                if (/^>\s?/.test(line)) {
+                    closeLists();
+                    html.push('<blockquote>' + inline(line.replace(/^>\s?/, '')) + '</blockquote>');
+                    continue;
+                }
+                // Unordered list
+                if (/^\s*[-*]\s+/.test(line)) {
+                    if (!inUl) { closeLists(); html.push('<ul>'); inUl = true; }
+                    html.push('<li>' + inline(line.replace(/^\s*[-*]\s+/, '')) + '</li>');
+                    continue;
+                }
+                // Ordered list
+                if (/^\s*\d+\.\s+/.test(line)) {
+                    if (!inOl) { closeLists(); html.push('<ol>'); inOl = true; }
+                    html.push('<li>' + inline(line.replace(/^\s*\d+\.\s+/, '')) + '</li>');
+                    continue;
+                }
+                // Paragraph
+                closeLists();
+                html.push('<p>' + inline(line) + '</p>');
+            }
+            closeLists();
+            return html.join('\n');
+        }
+
+        function todayISO() {
+            var d = new Date();
+            var y = d.getFullYear();
+            var m = String(d.getMonth() + 1).padStart(2, '0');
+            var day = String(d.getDate()).padStart(2, '0');
+            return y + '-' + m + '-' + day;
+        }
+
+        function todayPretty() {
+            var d = new Date();
+            var y = d.getFullYear();
+            var m = d.getMonth() + 1;
+            var day = d.getDate();
+            return y + '年' + m + '月' + day + '日';
+        }
+
+        function nowHHMM() {
+            var d = new Date();
+            return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        }
+
+        function showToast(msg, isError) {
+            var t = el('toast');
+            t.textContent = msg;
+            t.classList.toggle('error', !!isError);
+            t.classList.add('visible');
+            clearTimeout(showToast._t);
+            showToast._t = setTimeout(function () { t.classList.remove('visible'); }, 3200);
+        }
+
+        /* ============================================================
+           3. RENDERERS
+           ============================================================ */
+        function setDemoMode(on) {
+            el('demoBadge').classList.toggle('visible', !!on);
+        }
+
+        function renderByline(d) {
+            el('bylineMode').textContent = d.llm_mode || '—';
+            el('bylineCoverage').textContent = d.coverage_count != null ? d.coverage_count : (d.watchlist ? d.watchlist.length : 0);
+            el('bylineSources').textContent = d.source_count != null ? d.source_count : 0;
+            el('bylineContra').textContent = d.contradictions ? d.contradictions.length : 0;
+        }
+
+        function renderBrief(d) {
+            var body = el('briefBody');
+            var md = d.brief_markdown || '';
+            body.innerHTML = renderMarkdown(md) || '<p style="color:var(--ink-muted);font-style:italic;">暂无简报内容。</p>';
+            var dateStr = d.date || todayISO();
+            el('briefDate').textContent = '— ' + dateStr;
+            el('briefGenerated').textContent = 'GENERATED ' + (d.generated_at || dateStr + ' 07:00');
+        }
+
+        // Coverage data map: ticker -> full coverage object from /api/coverage.
+        // Populated from /api/coverage (which reads topics/_coverage.json).
+        // Stores brokers, broker_count, last_report_date, last_rating,
+        // last_target_price, staleness_status, health, has_compiled_wiki.
+        // Default for unknown/missing is false (honest: don't claim research
+        // exists when we don't know).
+        var coverageDataMap = {};
+
+        // Sort state for the consensus table.
+        var consensusSort = { key: 'ticker', dir: 'asc' };
+
+        function healthDotClass(health) {
+            var h = (health || 'unknown').toLowerCase();
+            if (h === 'green') return 'green';
+            if (h === 'yellow') return 'yellow';
+            if (h === 'red') return 'red';
+            return 'unknown';
+        }
+
+        function stalenessLabel(status) {
+            var s = (status || 'unknown').toLowerCase();
+            if (s === 'fresh') return 'FRESH';
+            if (s === 'stale') return 'STALE';
+            if (s === 'very_stale') return 'VERY STALE';
+            return '—';
+        }
+
+        function renderWatchlist(items) {
+            var list = el('watchlistList');
+            el('watchlistCount').textContent = '(' + items.length + ')';
+            if (!items.length) {
+                list.innerHTML = '<div class="watch-empty">暂无覆盖标的。点击下方按钮添加。</div>';
+                return;
+            }
+            var frag = document.createDocumentFragment();
+            items.forEach(function (it) {
+                var ticker = it.ticker || '';
+                // Coverage data may come from the dashboard item itself, or
+                // from coverageDataMap (built from /api/coverage which reads
+                // topics/_coverage.json). Merge both sources; the coverage
+                // map is the richer source when available.
+                var cov = coverageDataMap[ticker] || {};
+                var hasResearch = it.has_research === true || cov.has_research === true;
+                var alerts = it.alert_count || 0;
+                var alertsClass = alerts >= 2 ? 'high' : (alerts === 0 ? 'zero' : 'some');
+                var alertsText = alerts === 0 ? '0 ALERTS' : (alerts + ' ALERT' + (alerts === 1 ? '' : 'S'));
+                var reviewed = it.last_reviewed || cov.last_report_date || '—';
+                var meta =
+                    escapeHtml(it.sector || '—') +
+                    '<span class="sep">·</span>' +
+                    'REVIEWED ' + escapeHtml(reviewed) +
+                    (it.thesis ? '<span class="sep">·</span>' + escapeHtml(it.thesis) : '');
+
+                if (hasResearch) {
+                    // Active ticker: clickable link to ticker.html with the
+                    // ticker param so the detail page loads its brief.
+                    var a = document.createElement('a');
+                    a.className = 'watch-item';
+                    a.href = '/ticker.html?ticker=' + encodeURIComponent(ticker);
+                    var health = cov.health || 'unknown';
+                    var staleness = cov.staleness_status || 'unknown';
+                    var tp = cov.last_target_price;
+                    var rating = cov.last_rating;
+                    var brokerCount = cov.broker_count || 0;
+                    var lastDate = cov.last_report_date || '—';
+
+                    // Build consensus mini-card (TP / Rating / Brokers) only
+                    // when at least one piece of consensus data exists.
+                    var consensusHtml = '';
+                    if (tp || rating || brokerCount > 0) {
+                        consensusHtml = '<div class="watch-consensus">';
+                        if (tp) {
+                            consensusHtml +=
+                                '<div class="watch-consensus-row">' +
+                                    '<span class="label">TP</span>' +
+                                    '<span class="val tp">' + escapeHtml(String(tp)) + '</span>' +
+                                '</div>';
+                        }
+                        if (rating) {
+                            consensusHtml +=
+                                '<div class="watch-consensus-row">' +
+                                    '<span class="label">Rating</span>' +
+                                    '<span class="val rating">' + escapeHtml(rating) + '</span>' +
+                                '</div>';
+                        }
+                        if (brokerCount > 0) {
+                            consensusHtml +=
+                                '<div class="watch-consensus-row">' +
+                                    '<span class="label">Brokers</span>' +
+                                    '<span class="val">' + brokerCount + '</span>' +
+                                '</div>';
+                        }
+                        consensusHtml += '</div>';
+                    }
+
+                    a.innerHTML =
+                        '<span class="watch-ticker">' +
+                            '<span class="health-dot ' + healthDotClass(health) + '" aria-hidden="true"></span>' +
+                            escapeHtml(ticker) +
+                        '</span>' +
+                        '<span>' +
+                            '<span class="watch-name">' + escapeHtml(it.name || '') + '</span>' +
+                            '<span class="watch-meta">' + meta + '</span>' +
+                            consensusHtml +
+                            '<span class="watch-staleness-badge ' + (staleness || 'unknown') + '">' + stalenessLabel(staleness) + '</span>' +
+                        '</span>' +
+                        '<span class="watch-alerts ' + alertsClass + '">' + alertsText + '</span>';
+                    frag.appendChild(a);
+                } else {
+                    // No research yet: render as a non-clickable div with a
+                    // clear "暂无研究" badge and an 添加研报 button linking to
+                    // the upload page. Show missing_since date if available.
+                    var div = document.createElement('div');
+                    div.className = 'watch-item disabled';
+                    div.setAttribute('aria-disabled', 'true');
+                    var missingSince = cov.missing_since || it.missing_since;
+                    var missingHtml = missingSince
+                        ? '<div class="watch-missing-since">MISSING SINCE ' + escapeHtml(missingSince) + '</div>'
+                        : '';
+                    div.innerHTML =
+                        '<span class="watch-ticker">' + escapeHtml(ticker) + '</span>' +
+                        '<span>' +
+                            '<span class="watch-name">' + escapeHtml(it.name || '') + '</span>' +
+                            '<span class="watch-meta">' + meta + '</span>' +
+                            missingHtml +
+                            '<a class="watch-add-report" href="upload.html?ticker=' + encodeURIComponent(ticker) + '">' +
+                                '<span aria-hidden="true">+</span> 添加研报' +
+                            '</a>' +
+                        '</span>' +
+                        '<span class="watch-no-research">暂无研究</span>';
+                    frag.appendChild(div);
+                }
+            });
+            list.innerHTML = '';
+            list.appendChild(frag);
+        }
+
+        /* ---- Staleness alert banner renderer ---- */
+        // Shows a banner at the top of the page if any ticker has
+        // staleness_status="very_stale" or health="red". Lists each stale
+        // ticker with its last report date and an 更新研报 button.
+        function renderStalenessAlert(coverageList) {
+            var banner = el('stalenessAlert');
+            var titleEl = el('stalenessAlertTitle');
+            var listEl = el('stalenessAlertList');
+            if (!banner || !titleEl || !listEl) return;
+
+            var stale = (coverageList || []).filter(function (c) {
+                if (!c || !c.ticker) return false;
+                var s = (c.staleness_status || '').toLowerCase();
+                var h = (c.health || '').toLowerCase();
+                return s === 'very_stale' || h === 'red';
+            });
+
+            if (!stale.length) {
+                banner.classList.remove('visible');
+                banner.removeAttribute('hidden');
+                banner.setAttribute('hidden', '');
+                listEl.innerHTML = '';
+                return;
+            }
+
+            titleEl.textContent = stale.length + ' 只股票研究覆盖已过期';
+            var html = '';
+            stale.forEach(function (c) {
+                html +=
+                    '<div class="staleness-alert-item">' +
+                        '<span class="stk-ticker">' + escapeHtml(c.ticker) + '</span>' +
+                        '<span class="stk-name">' + escapeHtml(c.name || c.ticker) + '</span>' +
+                        '<span class="stk-date">' + escapeHtml(c.last_report_date || '—') + '</span>' +
+                        '<a class="btn-update" href="upload.html?ticker=' + encodeURIComponent(c.ticker) + '">更新研报</a>' +
+                    '</div>';
+            });
+            listEl.innerHTML = html;
+            banner.removeAttribute('hidden');
+            banner.classList.add('visible');
+        }
+
+        /* ---- Consensus table renderer (with column sorting) ---- */
+        // Renders the 覆盖共识 sortable table. Clicking a sortable column
+        // header toggles asc/desc sort. Rows are color-coded by health:
+        // green (forest), amber, red (claret), unknown (grey).
+        function renderConsensusTable(coverageList) {
+            var tbody = el('consensusBody');
+            var countEl = el('consensusCount');
+            var updatedEl = el('consensusUpdated');
+            if (!tbody) return;
+
+            var items = (coverageList || []).filter(function (c) { return c && c.ticker; });
+
+            if (countEl) countEl.textContent = '(' + items.length + ')';
+            if (updatedEl) updatedEl.textContent = 'UPDATED ' + todayISO();
+
+            if (!items.length) {
+                tbody.innerHTML = '<tr><td colspan="8" class="consensus-empty">暂无覆盖数据。</td></tr>';
+                return;
+            }
+
+            // Sort items by current sort key/direction.
+            var key = consensusSort.key;
+            var dir = consensusSort.dir === 'desc' ? -1 : 1;
+            items.sort(function (a, b) {
+                var va = a[key];
+                var vb = b[key];
+                // Treat null/undefined as smallest.
+                if (va == null && vb == null) return 0;
+                if (va == null) return 1;
+                if (vb == null) return -1;
+                if (typeof va === 'number' && typeof vb === 'number') {
+                    return (va - vb) * dir;
+                }
+                // Date comparison via string (ISO dates sort lexicographically).
+                var sa = String(va).toLowerCase();
+                var sb = String(vb).toLowerCase();
+                if (sa < sb) return -1 * dir;
+                if (sa > sb) return 1 * dir;
+                return 0;
+            });
+
+            var html = '';
+            items.forEach(function (c) {
+                var health = (c.health || 'unknown').toLowerCase();
+                var rowClass = 'row-' + (health === 'green' ? 'green' : (health === 'yellow' ? 'amber' : (health === 'red' ? 'red' : 'unknown')));
+                var staleness = c.staleness_status || 'unknown';
+                var tp = c.last_target_price != null ? escapeHtml(String(c.last_target_price)) : '—';
+                var rating = c.last_rating ? escapeHtml(c.last_rating) : '—';
+                var brokerCount = c.broker_count || 0;
+                var lastDate = c.last_report_date || '—';
+                var hasResearch = c.has_research === true;
+
+                var actionHtml;
+                if (hasResearch) {
+                    actionHtml = '<a href="ticker.html?ticker=' + encodeURIComponent(c.ticker) + '">查看详情</a>';
+                } else {
+                    actionHtml = '<a href="upload.html?ticker=' + encodeURIComponent(c.ticker) + '">上传研报</a>';
+                }
+
+                html +=
+                    '<tr class="' + rowClass + '">' +
+                        '<td class="cell-ticker">' + escapeHtml(c.ticker) + '</td>' +
+                        '<td class="cell-name">' + escapeHtml(c.name || c.ticker) + '</td>' +
+                        '<td class="cell-tp">' + tp + '</td>' +
+                        '<td class="cell-rating">' + rating + '</td>' +
+                        '<td class="cell-brokers">' + brokerCount + '</td>' +
+                        '<td class="cell-date">' + escapeHtml(lastDate) + '</td>' +
+                        '<td class="cell-status">' +
+                            '<span class="health-dot ' + healthDotClass(health) + '" aria-hidden="true"></span>' +
+                            '<span class="watch-staleness-badge ' + staleness + '">' + stalenessLabel(staleness) + '</span>' +
+                        '</td>' +
+                        '<td class="cell-action">' + actionHtml + '</td>' +
+                    '</tr>';
+            });
+            tbody.innerHTML = html;
+
+            // Update header sort indicators.
+            var ths = document.querySelectorAll('#consensusTable thead th[data-sort]');
+            Array.prototype.forEach.call(ths, function (th) {
+                th.classList.remove('sorted-asc', 'sorted-desc');
+                if (th.getAttribute('data-sort') === key) {
+                    th.classList.add(consensusSort.dir === 'desc' ? 'sorted-desc' : 'sorted-asc');
+                }
+            });
+        }
+
+        /* ---- Wire up consensus table column sort clicks ---- */
+        (function wireConsensusSort() {
+            var ths = document.querySelectorAll('#consensusTable thead th[data-sort]');
+            Array.prototype.forEach.call(ths, function (th) {
+                th.addEventListener('click', function () {
+                    var key = th.getAttribute('data-sort');
+                    if (consensusSort.key === key) {
+                        consensusSort.dir = consensusSort.dir === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        consensusSort.key = key;
+                        consensusSort.dir = 'asc';
+                    }
+                    // Re-render from the stored coverage list.
+                    var list = [];
+                    Object.keys(coverageDataMap).forEach(function (tk) {
+                        list.push(coverageDataMap[tk]);
+                    });
+                    renderConsensusTable(list);
+                });
+            });
+        })();
+
+        function verdictLabel(v) {
+            switch ((v || '').toLowerCase()) {
+                case 'supported': return 'SUPPORTED';
+                case 'weakened': return 'WEAKENED';
+                case 'contradicted': return 'CONTRADICTED';
+                case 'unresolved': return 'UNRESOLVED';
+                default: return (v || '—').toUpperCase();
+            }
+        }
+
+        function renderVerdictChanges(changes) {
+            var list = el('verdictList');
+            el('verdictCount').textContent = changes.length + ' ITEM' + (changes.length === 1 ? '' : 'S');
+            if (!changes.length) {
+                list.innerHTML = '<div class="row-empty">过去 24 小时无判决变更。</div>';
+                return;
+            }
+            var frag = document.createDocumentFragment();
+            changes.forEach(function (c) {
+                var row = document.createElement('div');
+                row.className = 'row-item';
+                var newVerdict = c.new_verdict || c.verdict || 'unresolved';
+                var detail = c.detail || c.title || '';
+                row.innerHTML =
+                    '<span class="row-item-time">' + escapeHtml(c.time || '') + '</span>' +
+                    '<span class="row-item-body">' +
+                        '<span class="verdict verdict-' + escapeHtml(newVerdict) + '">' + verdictLabel(newVerdict) + '</span>' +
+                        ' <span class="entity">' + escapeHtml(c.entity || '') + '</span>' +
+                        ' <span class="detail">' + escapeHtml(detail) + '</span>' +
+                    '</span>' +
+                    '<span class="row-item-action"><a href="wiki.html">查看 →</a></span>';
+                frag.appendChild(row);
+            });
+            list.innerHTML = '';
+            list.appendChild(frag);
+        }
+
+        function renderContradictions(items) {
+            var list = el('contraList');
+            el('contraCount').textContent = items.length + ' ITEM' + (items.length === 1 ? '' : 'S');
+            if (!items.length) {
+                list.innerHTML = '<div class="row-empty">未检测到未解矛盾。</div>';
+                return;
+            }
+            var frag = document.createDocumentFragment();
+            items.forEach(function (c) {
+                var sev = (c.severity || '').toLowerCase();
+                var sevClass = sev === 'high' ? 'high' : (sev === 'med' || sev === 'medium' ? 'med' : 'low');
+                var sevLabel = sev === 'high' ? 'HIGH' : (sev === 'med' || sev === 'medium' ? 'MED' : 'LOW');
+                var row = document.createElement('div');
+                row.className = 'contra-item';
+                row.innerHTML =
+                    '<span class="severity severity-' + sevClass + '">' + sevLabel + '</span>' +
+                    '<span class="contra-body">' +
+                        '<span class="contra-entity">' + escapeHtml(c.entity || '') + '</span>' +
+                        '<span class="contra-claim">' +
+                            escapeHtml(c.claim_a || '') +
+                            ' <span class="vs">vs</span> ' +
+                            escapeHtml(c.claim_b || '') +
+                        '</span>' +
+                    '</span>';
+                frag.appendChild(row);
+            });
+            list.innerHTML = '';
+            list.appendChild(frag);
+        }
+
+        // Honest empty state — used on first paint and when /api/dashboard is
+        // unavailable. Renders zero counts, empty watchlist/contradictions/
+        // verdict lists, and a brief panel that tells the user there is no
+        // data yet. Never fabricates coverage_count, source_count, prices,
+        // ratings, or target prices.
+        function renderEmpty() {
+            var empty = {
+                brief_markdown: '',
+                watchlist: [],
+                recent_updates: [],
+                contradictions: [],
+                verdict_changes: [],
+                llm_mode: '—',
+                coverage_count: 0,
+                source_count: 0
+            };
+            renderAll(empty, false);
+            // Override the brief body with an explicit "no data" message
+            // instead of the generic "暂无简报内容。" so the user understands
+            // the system is waiting for the backend, not just empty. Include
+            // a working retry button so the user can re-fetch without a
+            // full page reload.
+            var body = el('briefBody');
+            if (body) {
+                body.innerHTML =
+                    '<div style="text-align:center;padding:18px 0;">' +
+                        '<p style="color:var(--ink-muted);font-style:italic;margin-bottom:14px;">暂无数据 — 等待后端。</p>' +
+                        '<button class="btn-secondary" id="emptyRetry" type="button">重试</button>' +
+                    '</div>';
+                var retryBtn = el('emptyRetry');
+                if (retryBtn) {
+                    retryBtn.addEventListener('click', function () {
+                        retryBtn.disabled = true;
+                        retryBtn.textContent = '重试中…';
+                        fetchDashboard()
+                            .then(function (d) {
+                                if (d && (d.brief_markdown || d.watchlist)) {
+                                    renderAll(d, false);
+                                } else if (d && d.empty) {
+                                    renderEmpty();
+                                }
+                            })
+                            .catch(function (err) {
+                                renderEmpty();
+                                showToast('后端仍不可用', true);
+                                if (window.console) console.warn('[dashboard] retry failed:', err && err.message);
+                            });
+                    });
+                }
+            }
+        }
+
+        function renderAll(d, isDemo) {
+            renderByline(d);
+            renderBrief(d);
+            renderWatchlist(d.watchlist || []);
+            renderVerdictChanges(d.verdict_changes || []);
+            renderContradictions(d.contradictions || []);
+            setDemoMode(isDemo);
+        }
+
+        /* ============================================================
+           4. DATA FETCHING
+           ============================================================ */
+        function fetchDashboard() {
+            return fetch('/api/dashboard', { headers: { 'Accept': 'application/json' } })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('dashboard ' + r.status);
+                    return r.json();
+                });
+        }
+
+        // Fetch coverage metadata from /api/coverage (reads topics/_coverage.json).
+        // Populates coverageDataMap with the full coverage object per ticker
+        // (brokers, broker_count, last_report_date, last_rating,
+        // last_target_price, staleness_status, health, has_compiled_wiki).
+        // Also triggers renderStalenessAlert and renderConsensusTable so the
+        // banner and table update as soon as coverage data arrives.
+        // Always resolves — on failure leaves the map empty (honest default:
+        // all tickers show "暂无研究" rather than falsely claiming research).
+        function fetchCoverageMeta() {
+            return fetch('/api/coverage', { headers: { 'Accept': 'application/json' } })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('coverage ' + r.status);
+                    return r.json();
+                })
+                .then(function (items) {
+                    var map = {};
+                    var list = [];
+                    (items || []).forEach(function (it) {
+                        if (it && it.ticker) {
+                            var obj = {
+                                ticker: it.ticker,
+                                name: it.name || it.ticker,
+                                has_research: it.has_research === true,
+                                brokers: it.brokers || [],
+                                broker_count: it.broker_count || 0,
+                                last_report_date: it.last_report_date || null,
+                                last_rating: it.last_rating || null,
+                                last_target_price: it.last_target_price != null ? it.last_target_price : null,
+                                staleness_status: it.staleness_status || 'unknown',
+                                health: it.health || 'unknown',
+                                has_compiled_wiki: it.has_compiled_wiki === true,
+                                missing_since: it.missing_since || null
+                            };
+                            map[it.ticker] = obj;
+                            list.push(obj);
+                        }
+                    });
+                    coverageDataMap = map;
+                    // Render the staleness alert banner and the consensus
+                    // table from the freshly-loaded coverage data.
+                    renderStalenessAlert(list);
+                    renderConsensusTable(list);
+                })
+                .catch(function (err) {
+                    if (window.console) console.warn('[coverage] meta load failed:', err && err.message);
+                    // Leave map as-is (empty on first load) — honest default.
+                    // Render empty states for the alert and table.
+                    renderStalenessAlert([]);
+                    renderConsensusTable([]);
+                });
+        }
+
+        function fetchBrief(date) {
+            var url = '/api/brief?date=' + encodeURIComponent(date || todayISO());
+            return fetch(url, { headers: { 'Accept': 'application/json' } })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('brief ' + r.status);
+                    return r.json();
+                });
+        }
+
+        function postCoverage(payload) {
+            return fetch('/api/coverage', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(function (r) {
+                if (!r.ok) throw new Error('coverage ' + r.status);
+                return r.json();
+            });
+        }
+
+        /* ============================================================
+           5. INIT
+           ============================================================ */
+        function init() {
+            // Topbar date/time
+            el('topbarDate').textContent = todayPretty();
+            el('topbarTime').textContent = nowHHMM();
+
+            // First paint: honest empty state. No fabricated data is shown
+            // before /api/dashboard responds. DEMO badge stays hidden.
+            renderEmpty();
+
+            // Fetch coverage metadata (full coverage objects per ticker,
+            // from topics/_coverage.json via /api/coverage) and the dashboard
+            // in parallel. coverageDataMap must be populated before
+            // renderWatchlist() runs, so we wait for both. fetchCoverageMeta
+            // also renders the staleness alert banner and consensus table.
+            Promise.all([fetchCoverageMeta(), fetchDashboard()])
+                .then(function (results) {
+                    var d = results[1];
+                    if (d && (d.brief_markdown || d.watchlist)) {
+                        renderAll(d, false);
+                    } else if (d && d.empty) {
+                        // Backend reported honest empty (no coverage yet).
+                        renderEmpty();
+                    }
+                })
+                .catch(function (err) {
+                    // Honest empty state — do NOT silently swap in fabricated
+                    // mock data. DEMO badge remains hidden because no demo
+                    // data is being rendered.
+                    renderEmpty();
+                    // Silent unless user-triggered refresh; do not toast on initial load.
+                    if (window.console) console.warn('[dashboard] empty state on fetch failure:', err && err.message);
+                });
+
+            // Fetch compliance audit trail — honesty signal that proves PII
+            // interception. This is what differentiates us from "alpha engine":
+            // every upload goes through ComplianceGate, and the audit trail
+            // is visible to the user. No mock data — if the log is empty,
+            // we show "0 interceptions" honestly.
+            fetch('/api/audit/log', { headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    var body = el('complianceAuditBody');
+                    if (!body) return;
+                    var total = data.total || 0;
+                    var intercepts = data.intercepts || 0;
+                    var passes = total - intercepts;
+                    var recentEntries = (data.entries || []).slice(-5).reverse();
+
+                    var html = '<div class="compliance-stats">';
+                    html += '<div class="compliance-stat"><span class="stat-num">' + intercepts + '</span><span class="stat-label">拦截 INTERCEPTED</span></div>';
+                    html += '<div class="compliance-stat"><span class="stat-num">' + passes + '</span><span class="stat-label">通过 PASSED</span></div>';
+                    html += '<div class="compliance-stat"><span class="stat-num">' + total + '</span><span class="stat-label">总计 TOTAL</span></div>';
+                    html += '</div>';
+
+                    if (recentEntries.length > 0) {
+                        html += '<div class="compliance-log"><table><thead><tr><th>时间</th><th>来源</th><th>判定</th><th>命中</th></tr></thead><tbody>';
+                        for (var i = 0; i < recentEntries.length; i++) {
+                            var e = recentEntries[i];
+                            var verdictClass = e.verdict === 'intercept' ? 'verdict-intercept' : 'verdict-pass';
+                            html += '<tr><td>' + escapeHtml(e.timestamp || '') + '</td>';
+                            html += '<td>' + escapeHtml(e.source || '') + '</td>';
+                            html += '<td class="' + verdictClass + '">' + escapeHtml(e.verdict || '') + '</td>';
+                            html += '<td>' + escapeHtml((e.hit_kinds || []).join(', ')) + '</td></tr>';
+                        }
+                        html += '</tbody></table></div>';
+                    } else {
+                        html += '<div class="compliance-empty">尚无上传记录 — 摄入研报时所有内容将经过合规门检查</div>';
+                    }
+
+                    body.innerHTML = html;
+                })
+                .catch(function (err) {
+                    var body = el('complianceAuditBody');
+                    if (body) body.innerHTML = '<div class="brief-empty">审计日志加载失败 — 服务器可能未启动合规门</div>';
+                });
+        }
+
+        /* ============================================================
+           6. BRIEF REFRESH
+           ============================================================ */
+        var briefRefreshBtn = el('briefRefresh');
+        briefRefreshBtn.addEventListener('click', function () {
+            briefRefreshBtn.classList.add('loading');
+            briefRefreshBtn.disabled = true;
+            var label = briefRefreshBtn.querySelector('.label');
+            var origLabel = label ? label.textContent : '';
+            if (label) label.textContent = '生成中…';
+
+            fetchBrief(todayISO())
+                .then(function (b) {
+                    if (b && b.brief_markdown) {
+                        renderBrief({ brief_markdown: b.brief_markdown, date: b.date, generated_at: b.generated_at });
+                        showToast('简报已重新生成');
+                    } else {
+                        showToast('简报响应为空', true);
+                    }
+                })
+                .catch(function (err) {
+                    // Honest failure: do not fabricate a brief from MOCK data.
+                    // Render an empty brief state and tell the user.
+                    renderBrief({ brief_markdown: '', date: todayISO(), generated_at: todayISO() + ' ' + nowHHMM() });
+                    showToast('简报 API 不可用 · 暂无数据', true);
+                    if (window.console) console.warn('[brief] fetch failed, showing empty:', err && err.message);
+                })
+                .then(function () {
+                    briefRefreshBtn.classList.remove('loading');
+                    briefRefreshBtn.disabled = false;
+                    if (label) label.textContent = origLabel;
+                });
+        });
+
+        /* ============================================================
+           7. ADD-TO-WATCHLIST MODAL
+           ============================================================ */
+        var addModal = el('addModal');
+        var addForm = el('addForm');
+        var addError = el('addError');
+        var addSubmit = el('addSubmit');
+
+        function openAddModal() {
+            addForm.reset();
+            addError.textContent = '';
+            addModal.classList.add('open');
+            setTimeout(function () { el('fTicker').focus(); }, 50);
+        }
+        function closeAddModal() {
+            addModal.classList.remove('open');
+        }
+
+        el('openAddModal').addEventListener('click', openAddModal);
+        el('addModalClose').addEventListener('click', closeAddModal);
+        el('addCancel').addEventListener('click', closeAddModal);
+        addModal.addEventListener('click', function (e) {
+            if (e.target === addModal) closeAddModal();
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && addModal.classList.contains('open')) closeAddModal();
+        });
+
+        addForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            addError.textContent = '';
+
+            var ticker = el('fTicker').value.trim();
+            var name = el('fName').value.trim();
+            var sector = el('fSector').value.trim();
+            var priority = el('fPriority').value;
+
+            if (!ticker || !name || !sector) {
+                addError.textContent = '请填写所有必填字段。';
+                return;
+            }
+            if (!/^[A-Za-z0-9]{4,12}$/.test(ticker)) {
+                addError.textContent = '代码格式无效 (4–12 位字母或数字)。';
+                return;
+            }
+
+            addSubmit.disabled = true;
+            var origText = addSubmit.querySelector('span') ? addSubmit.querySelector('span').textContent : '';
+            addSubmit.querySelector('span').textContent = '提交中…';
+
+            postCoverage({ ticker: ticker, name: name, sector: sector, priority: priority })
+                .then(function () {
+                    closeAddModal();
+                    showToast('已添加 ' + ticker + ' 至覆盖列表');
+                    // Refresh watchlist from dashboard endpoint
+                    return fetchDashboard();
+                })
+                .then(function (d) {
+                    if (d && d.watchlist) {
+                        renderWatchlist(d.watchlist);
+                        el('bylineCoverage').textContent = d.coverage_count != null ? d.coverage_count : d.watchlist.length;
+                    }
+                })
+                .catch(function (err) {
+                    // Fallback: append the new item locally so the user sees
+                    // their submit was accepted, but do NOT fabricate other
+                    // watchlist entries from MOCK data. Only the submitted
+                    // item is shown, with an honest "API unavailable" toast.
+                    var newItem = {
+                        ticker: ticker, name: name, sector: sector, thesis: '',
+                        last_reviewed: todayISO(), alert_count: 0
+                    };
+                    renderWatchlist([newItem]);
+                    el('bylineCoverage').textContent = 1;
+                    showToast('API 不可用 · 已本地暂存该项 (未持久化)', true);
+                    closeAddModal();
+                    if (window.console) console.warn('[coverage] local-only fallback:', err && err.message);
+                })
+                .then(function () {
+                    addSubmit.disabled = false;
+                    addSubmit.querySelector('span').textContent = origText || '添加';
+                });
+        });
+
+        /* ============================================================
+           8. TICKER BRIEF (single-ticker multi-broker brief)
+           ============================================================ */
+        var tbSelect = el('tickerBriefSelect');
+        var tbBtn = el('tickerBriefBtn');
+        var tbBody = el('tickerBriefBody');
+
+        // Populate the ticker dropdown from /api/coverage
+        function loadTickerBriefOptions() {
+            fetch('/api/coverage', { headers: { 'Accept': 'application/json' } })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('coverage ' + r.status);
+                    return r.json();
+                })
+                .then(function (data) {
+                    // /api/coverage returns a flat array of {ticker, name, ...},
+                    // NOT an object with covered_names. The old code expected
+                    // data.covered_names which was always undefined, leaving
+                    // the dropdown empty and the "生成简报" button unusable.
+                    var names = Array.isArray(data) ? data : (data && data.covered_names) || [];
+                    names.forEach(function (n) {
+                        var opt = document.createElement('option');
+                        opt.value = n.ticker || '';
+                        opt.textContent = (n.ticker || '') + ' · ' + (n.name || '');
+                        tbSelect.appendChild(opt);
+                    });
+                })
+                .catch(function (err) {
+                    if (window.console) console.warn('[ticker-brief] coverage load failed:', err && err.message);
+                });
+        }
+
+        function renderTickerBriefSkeleton() {
+            tbBody.innerHTML =
+                '<div class="brief-block">' +
+                    '<div class="brief-block-title">共识 · CONSENSUS</div>' +
+                    '<div class="skeleton w-60"></div><div class="skeleton w-80"></div>' +
+                '</div>' +
+                '<div class="brief-block">' +
+                    '<div class="brief-block-title">审计判决 · AUDIT</div>' +
+                    '<div class="skeleton w-100"></div><div class="skeleton w-80"></div>' +
+                '</div>' +
+                '<div class="brief-block">' +
+                    '<div class="brief-block-title">综合分析 · SYNTHESIS</div>' +
+                    '<div class="skeleton w-100"></div><div class="skeleton w-100"></div><div class="skeleton w-60"></div>' +
+                '</div>';
+        }
+
+        function renderTickerBrief(brief) {
+            var html = '';
+
+            // Consensus
+            var cons = brief.consensus || {};
+            html += '<div class="brief-block">';
+            html += '<div class="brief-block-title">共识 · CONSENSUS</div>';
+            if (cons.error) {
+                html += '<div class="brief-empty">' + escapeHtml(cons.error) + '</div>';
+            } else {
+                var tp = cons.target_price || {};
+                html += '<div class="brief-kv">';
+                if (tp.mean != null) {
+                    html += '<div><span class="label">目标价</span> 高 <span class="num">' +
+                        escapeHtml(String(tp.high != null ? tp.high : '—')) + '</span> / 低 <span class="num">' +
+                        escapeHtml(String(tp.low != null ? tp.low : '—')) + '</span> / 均值 <span class="num">' +
+                        escapeHtml(String(tp.mean != null ? tp.mean : '—')) + '</span></div>';
+                } else {
+                    html += '<div><span class="label">目标价</span> 暂无数据</div>';
+                }
+                var rd = cons.rating_distribution || {};
+                var rdStr = Object.keys(rd).map(function (k) { return k + ':' + rd[k]; }).join(' / ');
+                html += '<div><span class="label">评级分布</span> ' + (rdStr || '—') + '</div>';
+                html += '<div><span class="label">报告数</span> <span class="num">' + (cons.report_count || 0) + '</span></div>';
+                html += '</div>';
+            }
+            html += '</div>';
+
+            // Audit
+            var audit = brief.audit || {};
+            html += '<div class="brief-block">';
+            html += '<div class="brief-block-title">审计判决 · AUDIT</div>';
+            html += '<div class="brief-audit-row"><span class="label">综合判决</span> <span class="verdict verdict-' +
+                (audit.aggregate_verdict || 'unresolved') + '">' + verdictLabel(audit.aggregate_verdict) + '</span></div>';
+            (audit.per_report || []).forEach(function (r) {
+                html += '<div class="brief-audit-row">' +
+                    '<span class="paper-name">' + escapeHtml(r.paper || '') + '</span>' +
+                    '<span class="verdict verdict-' + (r.verdict || 'unresolved') + '">' + verdictLabel(r.verdict) + '</span>' +
+                '</div>';
+            });
+            html += '</div>';
+
+            // Synthesis
+            var syn = brief.synthesis || {};
+            html += '<div class="brief-block">';
+            html += '<div class="brief-block-title">综合分析 · SYNTHESIS</div>';
+            if (syn.error) {
+                html += '<div class="brief-error">LLM 综合失败: ' + escapeHtml(syn.error) + '</div>';
+            } else if (syn.answer) {
+                if (syn.llm_mode) {
+                    html += '<div class="llm-mode">LLM MODE: ' + escapeHtml(syn.llm_mode) + '</div>';
+                }
+                html += '<div class="brief-synthesis">' + renderMarkdown(syn.answer) + '</div>';
+                if (syn.articles_used && syn.articles_used.length) {
+                    html += '<div class="brief-articles">引用文章:';
+                    syn.articles_used.forEach(function (a) {
+                        html += '<span class="art-item">— ' + escapeHtml(a) + '</span>';
+                    });
+                    html += '</div>';
+                }
+            } else {
+                html += '<div class="brief-empty">暂无数据</div>';
+            }
+            html += '</div>';
+
+            // Errors
+            var errs = brief.errors || [];
+            if (errs.length) {
+                html += '<div class="brief-block"><div class="brief-block-title">错误 · ERRORS</div>';
+                errs.forEach(function (e) { html += '<div class="brief-error">— ' + escapeHtml(e) + '</div>'; });
+                html += '</div>';
+            }
+
+            tbBody.innerHTML = html;
+        }
+
+        tbBtn.addEventListener('click', function () {
+            var ticker = tbSelect.value;
+            if (!ticker) {
+                showToast('请先选择标的', true);
+                return;
+            }
+            tbBtn.disabled = true;
+            var span = tbBtn.querySelector('span');
+            var origText = span ? span.textContent : '';
+            if (span) span.textContent = '生成中…';
+            renderTickerBriefSkeleton();
+
+            fetch('/api/ticker-brief/' + encodeURIComponent(ticker), { headers: { 'Accept': 'application/json' } })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('ticker-brief ' + r.status);
+                    return r.json();
+                })
+                .then(function (brief) {
+                    if (brief.error) {
+                        tbBody.innerHTML = '<div class="brief-error">' + escapeHtml(brief.error) + '</div>';
+                        showToast('简报生成失败', true);
+                    } else {
+                        renderTickerBrief(brief);
+                        showToast('简报已生成 · ' + (brief.name || ticker));
+                    }
+                })
+                .catch(function (err) {
+                    tbBody.innerHTML = '<div class="brief-error">API 不可用: ' + escapeHtml((err && err.message) || '') + '</div>';
+                    showToast('简报 API 不可用', true);
+                    if (window.console) console.warn('[ticker-brief] fetch failed:', err && err.message);
+                })
+                .then(function () {
+                    tbBtn.disabled = false;
+                    if (span) span.textContent = origText;
+                });
+        });
+
+        loadTickerBriefOptions();
+
+        /* ============================================================
+           9. BOOT
+           ============================================================ */
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    })();
+    </script>
+    <script src="global.js"></script>
+</body>
+</html>

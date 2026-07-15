@@ -1,0 +1,10 @@
+{
+  "default": "C:\\Users\\18520\\AppData\\Roaming\\TRAE SOLO CN\\ModularData\\ai-agent\\work-mode-projects\\6a3a21c10c48707a65589db6\\llm-wiki-finance",
+  "wikis": {
+    "company-600353": {
+      "path": "topics/company-600353",
+      "description": "旭光电子 (600353) 公司分析",
+      "status": "active"
+    }
+  }
+}

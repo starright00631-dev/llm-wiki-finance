@@ -1,0 +1,127 @@
+# Agent configurations: roles, tool whitelists, call limits.
+# Read by src/agents/orchestrator.py at startup.
+#
+# SECURITY: Each agent has a strict tool whitelist. An agent may only call
+# tools in its whitelist. The orchestrator enforces call limits per agent
+# per session to bound cost and prevent runaway loops.
+
+version: 1
+
+# ── Coordinator: decomposes requests, routes subtasks ──
+coordinator:
+  role: "Reads wiki/_index.md and config.md, decomposes user requests into subtasks, assigns to professional agents."
+  tools:
+    - read_wiki_index
+    - read_wiki_config
+    - read_raw_index
+    - assign_task
+    - aggregate_results
+  call_limit: 20          # max coordinator decisions per session
+  can_compile: false       # coordinator never compiles directly
+  agent_timeout: 120       # seconds per handle_message call
+
+# ── Market Analyst: 行情 / 资金流 / 技术指标 ──
+market_analyst:
+  role: "Market analysis: price action, capital flows, technical indicators, sector rotation."
+  tools:
+    - query_wiki
+    - read_raw
+    - search_wiki
+    - compute_technical_indicator
+  call_limit: 15
+  can_compile: false
+  output_type: market_analysis
+  agent_timeout: 120
+
+# ── Research Analyst: 财报 / 行业 / 估值模型 ──
+research_analyst:
+  role: "Research analysis: financial statements, industry analysis, valuation models (DCF, multiples)."
+  tools:
+    - query_wiki
+    - read_raw
+    - search_wiki
+    - compute_valuation
+  call_limit: 15
+  can_compile: false
+  output_type: research_analysis
+  agent_timeout: 120
+
+# ── Risk Assessor: 持仓 / 行业 / 宏观风险 ──
+risk_assessor:
+  role: "Risk assessment: portfolio exposure, industry risk, macro risk, stress testing."
+  tools:
+    - query_wiki
+    - read_raw
+    - search_wiki
+    - compute_risk_metric
+  call_limit: 15
+  can_compile: false
+  output_type: risk_assessment
+  agent_timeout: 120
+
+# ── Data Agent: 数据收集 / 清洗 ──
+data_agent:
+  role: "Data collection and cleaning: fetches structured data, normalizes, deduplicates, writes to raw/."
+  tools:
+    - read_raw
+    - write_raw               # writes to raw/ (Builder A's territory, but data_agent may stage data)
+    - normalize_financials
+    - deduplicate
+  call_limit: 25
+  can_compile: false
+  output_type: dataset
+  agent_timeout: 120
+
+# ── Compliance Agent: 合规校验 / 来源审计 / 可解释性 ──
+# This is the GATE. No output leaves the system without compliance approval.
+compliance_agent:
+  role: "Compliance review: PII residue scan, insider-information timeline check, source integrity audit, explainability verification."
+  tools:
+    - scan_pii
+    - check_insider_timeline
+    - audit_sources
+    - verify_explainability
+    - block_output
+    - approve_output
+  call_limit: 30
+  can_compile: false
+  output_type: compliance_report
+  is_gate: true               # output must pass this agent before release
+  agent_timeout: 180          # gate runs many checks; allow extra time
+
+# ── Compiler (Build 2): the only agent that writes to wiki/ ──
+# Not an LLM agent per se, but the compile step is gated by the orchestrator
+# to run SERIALLY (parallel ingest is safe, parallel compile is NOT).
+compiler:
+  role: "Knowledge compilation: reads raw/, runs dual-stage extraction, fuses entities, writes wiki/ articles."
+  tools:
+    - read_raw
+    - write_wiki
+    - update_index
+    - append_log
+  call_limit: 1               # serial — only one compile run at a time
+  can_compile: true
+  serial_only: true            # CRITICAL: enforced by orchestrator lock
+
+# ── LLM provider routing ──
+# Sensitive data (insider-adjacent, PII-adjacent) routes to Ollama (local).
+# Dev/fast iteration routes to Groq. Quality-critical synthesis routes to
+# Claude/GPT-4 via OpenAI-compatible endpoint.
+llm_routing:
+  default: groq
+  sensitive_data: ollama       # data_agent + risk_assessor when handling positions
+  quality_synthesis: openai    # research_analyst final synthesis, compiler semantic pass
+  providers:
+    groq:
+      module: groq
+      model: llama-3.3-70b-versatile
+      env_key: GROQ_API_KEY
+    ollama:
+      module: openai_compat
+      base_url: http://localhost:11434/v1
+      model: qwen2.5:7b
+      env_key: OLLAMA_API_KEY
+    openai:
+      module: openai_compat
+      model: gpt-4o
+      env_key: OPENAI_API_KEY

@@ -1,0 +1,74 @@
+# sources.yaml — 数据源配置 (Data Source Configuration)
+#
+# Configures the 4 source types for the collection scheduler
+# (src/pipeline/scheduler.py). Parsed by ingest._load_yaml (flat key:value
+# form, no PyYAML dependency).
+#
+# A-share coverage (CN-first)
+# Field-prefixed flat keys because _load_yaml only handles flat structure.
+# Nested keys (e.g. yfinance:\n  tickers:) silently drop the inner list-name
+# line; the - items get appended to the top-level key. We use field-prefixed
+# flat keys so each field's tickers are addressable directly.
+
+# ── A-share tickers by field (5-field enum, see src/coverage/fields.py) ──────
+food_beverage_tickers:
+  - 600519
+
+power_equipment_tickers:
+  - 300750
+
+electronics_tickers:
+  - 600353
+
+banking_tickers:
+  - 601398
+
+pharma_tickers:
+  - 600276
+
+# ── yfinance: hard numbers (daily) ───────────────────────────────────────────
+# A-share tickers polled daily. Numbers come straight from exchange filings.
+# Field-grouped tickers above are the canonical coverage; yfinance_tickers is
+# the flat polling list for the yfinance adapter (suffix .SS for SSE, .SZ for
+# SZSE).
+yfinance_tickers:
+  - 600519.SS
+  - 300750.SZ
+  - 600353.SS
+  - 601398.SS
+  - 600276.SS
+
+# ── exa: transcripts (weekly) ────────────────────────────────────────────────
+# Companies to harvest earnings transcripts for each Monday. Transcripts are
+# qualitative inputs for the LLM compilation pass (Builder B).
+exa_companies:
+  - 贵州茅台
+  - 宁德时代
+  - 旭光电子
+  - 工商银行
+  - 恒瑞医药
+
+# ── rss: announcements (hourly) ──────────────────────────────────────────────
+# RSS/Atom feeds for exchange disclosures and press wires. Pure-stdlib adapter
+# (urllib + xml.etree). Add institution-specific feeds here.
+rss_feeds:
+  - https://www.sse.com.cn/rss/news.xml
+  - https://www.szse.cn/api/disc/announcement/announce.json
+
+# ── watchdog: inbox/ (realtime) ──────────────────────────────────────────────
+# No config needed — the watchdog observer watches the inbox/ directory at the
+# wiki root. Drop files there and they are ingested immediately (compliance
+# gate + dedup), then moved to inbox/.processed/.
+watchdog_inbox_dir: inbox
+
+# Disabled US tickers (defer to Phase 3)
+# us_tickers:
+#   - AAPL
+#   - MSFT
+#   - GOOGL
+#   - AMZN
+#   - META
+#   - TSLA
+#   - NVDA
+#   - NKE
+#   - INFY

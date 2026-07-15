@@ -1,0 +1,38 @@
+# ============================================================
+# ICM Marcus — Render.com Blueprint
+# ------------------------------------------------------------
+# One-click deployment to Render (free tier).
+# Usage:
+#   1. Push this repo to GitHub
+#   2. Go to https://dashboard.render.com/blueprints
+#   3. Connect your GitHub repo and select this render.yaml
+#   4. Set LLM_API_KEY in Render's environment variables
+#   5. Deploy — Render handles the rest
+# ============================================================
+services:
+  - type: web
+    name: icm-marcus
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: web
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /landing.html
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: LLM_MODEL
+        value: z-ai/glm-4-flash
+      - key: LLM_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: EGRESS_MODE
+        value: enforce
+      - key: LLM_API_KEY
+        sync: false  # Set this manually in Render dashboard
+      - key: PYTHONPATH
+        value: /opt/render/project/src/web

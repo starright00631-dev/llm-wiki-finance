@@ -1,0 +1,48 @@
+# ollama_config.yaml — Ollama local LLM configuration (Build 5)
+#
+# Proposal §build-b5: all data storage and LLM inference (via Ollama) within
+# the financial-institution intranet. Only non-sensitive semantic extraction
+# may call a cloud API (after masking).
+#
+# The Ollama Python client is NOT in deps/ (deps/ollama is the Go server
+# source). We talk to the Ollama REST API (http://localhost:11434) via Python
+# stdlib urllib — the most 零依赖 approach. No extra pip package required.
+#
+# This file documents the model selection policy. The pipeline reads it via
+# ingest._load_yaml (flat key:value form).
+
+# ── Sensitive-data LLM (local, intranet-only) ────────────────────────────────
+# Used for: transcripts that may contain non-public material information,
+# narrative classification of sensitive content, any text that has NOT yet
+# passed the compliance gate.
+sensitive:
+  provider: ollama
+  host: localhost
+  port: 11434
+  # qwen2.5:7b is a good balance of quality and footprint for intranet GPUs.
+  # Swap to llama3.1:8b or qwen2.5:14b depending on available VRAM.
+  model: qwen2.5:7b
+  endpoint: /api/chat
+  temperature: 0.1
+
+# ── Non-sensitive LLM (cloud, post-masking only) ─────────────────────────────
+# Used for: semantic extraction on text that has ALREADY passed the compliance
+# gate (PII intercepted/masked). This is the ONLY path permitted to egress the
+# intranet per proposal §build-b5.
+nonsensitive:
+  provider: cloud
+  # Configured via env vars (GROQ_API_KEY / EXA_API_KEY) — never committed.
+  model: llama-3.3-70b-versatile
+  temperature: 0.1
+  policy: "post-masking-only"
+
+# ── Routing rule ─────────────────────────────────────────────────────────────
+# The compliance gate verdict determines which LLM path a candidate takes:
+#   intercept -> dropped (no LLM)
+#   mask      -> sensitive LLM (local Ollama) — masked text may still contain
+#                non-public material info, so keep it intranet
+#   pass      -> non-sensitive LLM (cloud) permitted, but local still preferred
+routing:
+  intercept: drop
+  mask: sensitive
+  pass: nonsensitive
