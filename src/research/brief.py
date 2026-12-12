@@ -99,6 +99,30 @@ def brief(report):
                 "查现金流量表补充资料中的应收、存货、预收与税费变动，并核对合并范围。",
                 b["sources"],
             )
+    seen = set()
+    for insight in report.get("insights", []):
+        category = insight["category"]
+        key = insight["key"]
+        if (category, key) in seen or (category == "quarters" and key != "profit"):
+            continue
+        seen.add((category, key))
+        title, action = {
+            "quarters": (
+                "分季核对",
+                "分季数取自年报。核对单季收入、利润率和去年同期基数。",
+            ),
+            "management": (
+                "公司解释",
+                "这是发行人的解释。请对照报表附注和独立资料复核。",
+            ),
+            "adjustment": ("扣非对照", "核对非经常性损益明细、所得税和少数股东影响。"),
+        }[category]
+        add(
+            insight["year"] + " 年" + insight["label"] + " · " + title,
+            insight["text"],
+            action,
+            insight["refs"],
+        )
     if not rows:
         add(
             "缺少可比的年度盈利预测",

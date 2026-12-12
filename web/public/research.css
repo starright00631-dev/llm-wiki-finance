@@ -460,3 +460,8 @@ mark {
     grid-template-columns: 1fr;
   }
 }
+#preview,
+#original p {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

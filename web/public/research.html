@@ -28,7 +28,7 @@
           <small>历史复盘 &nbsp; / &nbsp; 600519</small>
           <h2>贵州茅台 · 从预测到年报</h2>
           <p>
-            三家券商，五份研报，两份年报。回到披露前，再观察哪些判断落空。案例使用人工摘编数据，独立保存。
+            三家券商，五份研报，两份年报。回到披露前，再观察哪些判断落空。年报按原表提取，券商研报人工摘编。案例独立保存。
           </p>
           <button id="example">载入历史案例 ↗</button>
         </article>
@@ -91,6 +91,7 @@
           <label
             >材料类型<select name="kind">
               <option value="broker">券商研报</option>
+              <option value="annual">年报自动取数（PDF）</option>
               <option value="filing">公司披露（实际值）</option>
               <option value="note">调研笔记（仅作证据）</option>
             </select></label
@@ -117,7 +118,12 @@
           >PDF（文字版，最大 10 MB）<input name="pdf" type="file" accept=".pdf"
         /></label>
         <label id="url">原始链接（选填）<input type="url" name="source" placeholder="https://" /></label>
-        <p>
+        <p id="annualHelp" hidden>
+          使用上交所标准版式的年报全文，或上交所、巨潮资讯 PDF
+          直链。填写实际公告日期。先核对提取结果，再确认入库。
+        </p>
+        <div id="preview"></div>
+        <p id="normalHelp">
           每句写明财年和单位，预测需带“预计”或 E。年报用“2025 年归母净利润 10 亿元”。录入后请复核原文。
         </p>
         <output></output><button class="primary">保存并更新研究</button>

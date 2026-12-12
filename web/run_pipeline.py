@@ -6,7 +6,6 @@ import base64
 import hashlib
 import json
 import math
-import os
 import re
 import sys
 import tempfile
@@ -26,6 +25,7 @@ from compile.domain_detector import detect_domain
 from compile.wiki_registry import mark_compiled, regenerate_index, generate_content_slug
 from pipeline.compliance_gate import ComplianceGate
 from research.evidence import FIELDS, read_document, sentences
+from research import annual
 from research.analysis import ask, research
 from research.brief import brief
 from research.questions import investigate
@@ -82,8 +82,16 @@ def load(topic):
             "filings",
         ):
             continue
+        expected = hashes.get(path.relative_to(topic).as_posix())
+        if expected and not hashlib.sha256(path.read_bytes()).hexdigest().startswith(
+            expected
+        ):
+            warnings.append(path.name + " 内容已改变，排除")
+            continue
+        if not expected:
+            warnings.append(path.name + " 未编译，未纳入计算")
+            continue
         doc = read_document(path, topic)
-        expected = hashes.get(doc["path"])
         pdf_hash = parse_frontmatter(path.read_text(encoding="utf8")).get("pdf_sha256")
         if pdf_hash and (
             not doc["pdf"]
@@ -92,31 +100,43 @@ def load(topic):
         ):
             warnings.append(path.name + " 原始 PDF 完整性检查失败，排除")
             continue
-        if expected and not doc["id"].startswith(expected):
-            warnings.append(path.name + " 内容已改变，排除")
-            continue
-        if not expected:
-            warnings.append(path.name + " 未编译，未纳入计算")
-            continue
         if not doc["date"]:
             warnings.append(doc["title"] + " 缺少发布日期，不进入时点计算")
         docs.append(doc)
     return docs, warnings
 
 
+def pdf_text(binary):
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "upload.pdf"
+        source.write_bytes(binary)
+        try:
+            return extract_pdf_text(str(source))
+        except PdfTextError:
+            raise Invalid("PDF 读取失败，请检查 Poppler、加密状态或先做 OCR")
+
+
+def annual_preview(data):
+    binary = base64.b64decode(data["pdf"], validate=True)
+    stamp = iso(data.get("report_date"))
+    try:
+        text = annual.extract(pdf_text(binary), data["topic_slug"][-6:], stamp)
+    except ValueError as error:
+        raise Invalid(str(error)) from error
+    if guard(text, "pdf") != text:
+        raise Invalid("摘录包含敏感字段，请脱敏后手工录入")
+    return dict(
+        text=text,
+        metrics=annual.preview(text),
+        annual_digest=hashlib.sha256(binary).hexdigest(),
+    )
+
+
 def prepare(topic, payload):
-    binary = None
-    if payload.get("pdf"):
-        binary = base64.b64decode(payload["pdf"], validate=True)
-        with tempfile.TemporaryDirectory() as folder:
-            source = Path(folder) / "upload.pdf"
-            source.write_bytes(binary)
-            try:
-                text = extract_pdf_text(str(source))
-            except PdfTextError:
-                raise Invalid("PDF 读取失败，请检查 Poppler、加密状态或先做 OCR")
-    else:
-        text = payload.get("text")
+    binary = (
+        base64.b64decode(payload["pdf"], validate=True) if payload.get("pdf") else None
+    )
+    text = pdf_text(binary) if binary else payload.get("text")
     if not isinstance(text, str) or not text.strip():
         raise Invalid("未提取到正文，扫描件请先做 OCR")
     if len(text) > 3_000_000:
@@ -158,6 +178,10 @@ def prepare(topic, payload):
             "note": "text_input",
         }[kind],
     )
+    if payload.get("annual_digest"):
+        if safe != text or kind != "filing":
+            raise Invalid("年报摘录有变化，请重新预览")
+        meta["annual_digest"] = payload["annual_digest"]
     if binary:
         meta["pdf_sha256"] = hashlib.sha256(binary).hexdigest()
     header = "\n".join(f'{k}: "{v}"' for k, v in meta.items() if v)
@@ -300,6 +324,8 @@ def worker(data):
         raise Invalid("主题标识无效")
     topic = ROOT / "topics" / slug
     op = data.get("op")
+    if op == "annual_preview":
+        return annual_preview(data)
     if op in ("ingest", "rebuild", "rule") and not verify_chain(topic / "log.md"):
         raise Invalid("日志链校验失败，已暂停写入")
     if op in ("ingest", "query", "rebuild"):

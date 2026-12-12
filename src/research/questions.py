@@ -13,12 +13,23 @@ def investigate(docs, question, asof, rerank=False):
     gap = re.search("预期差|兑现|超预期|低于预期|不及预期|偏差|落空|预测误差", question)
     revision = re.search("上调|下调|调低|调高|调整|修订|修正", question)
     explain = re.search("拆解|分解|归因|为什么|为何", question)
-    if not any((gap, revision, explain)):
+    quarters = re.search(r"季度|分季|单季|Q[1-4]", question, re.I)
+    management = re.search("原因|解释|说明", question)
+    adjusted = "扣非" in question
+    if not any((gap, revision, explain, quarters, management, adjusted)):
         return result
     report = research(current, asof)
     keys = {k for k, (_, _, pat) in FIELDS.items() if re.search(pat, question, re.I)}
+    if "现金流" in question:
+        keys.add("cash")
+    if adjusted:
+        keys.add("adjusted")
+        if "扣非归母净利润" in question and "归母净利润" not in question.replace(
+            "扣非归母净利润", ""
+        ):
+            keys.discard("profit")
     if not keys:
-        keys = {"profit"}
+        keys = {"profit"} if not management else {"revenue", "cash"}
     scope = {
         d["broker"]
         for d in current
@@ -56,6 +67,19 @@ def investigate(docs, question, asof, rerank=False):
                     refs=[row["actual"], *entries],
                 )
             )
+    if "cash" in keys and (explain or management):
+        for b in report["bridges"]:
+            if (
+                (not years or b["year"] in years)
+                and b["cash_change"] is not None
+                and b["profit_change"] is not None
+            ):
+                calculations.append(
+                    dict(
+                        text=f"{b['year']} 年合并经营现金流净额同比 {b['cash_change']:+.2f}%，归母净利润同比 {b['profit_change']:+.2f}%。两者口径不同，请核对少数股东损益及营运资金变化。",
+                        refs=b["sources"],
+                    )
+                )
     if explain and "profit" in keys:
         for b in report["bridges"]:
             if not years or b["year"] in years:
@@ -67,6 +91,29 @@ def investigate(docs, question, asof, rerank=False):
                         refs=b["sources"],
                     )
                 )
+    for item in report["insights"]:
+        if years and item["year"] not in years:
+            continue
+        if item["category"] == "adjustment":
+            if not (adjusted or (explain and "profit" in keys)):
+                continue
+        elif item["key"] not in keys:
+            continue
+        elif item["category"] == "management":
+            if not (management or explain):
+                continue
+        elif not (quarters or explain):
+            continue
+        text = item["text"]
+        if item["category"] == "quarters" and item["changes"]:
+            text += (
+                "各季同比增速为 "
+                + "、".join(
+                    f"{v:+.2f}%" if v is not None else "不可比" for v in item["changes"]
+                )
+                + "。"
+            )
+        calculations.append(dict(text=text, refs=item["refs"]))
     if not calculations:
         calculations.append(dict(text="缺少同口径的可比记录，无法完成计算。", refs=[]))
     result["calculations"] = calculations

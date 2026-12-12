@@ -16,6 +16,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -202,6 +203,10 @@ class ThreeTierRenderingTest(unittest.TestCase):
     """Verifies the three-tier meeting minutes rendering (G6)."""
 
     def setUp(self) -> None:
+        # This suite tests rendering, not the reachability of an investor site.
+        fetch = patch("audit_mechanical.fetcher.fetch_url")
+        self.addCleanup(fetch.stop)
+        fetch.start().return_value.status_code = 200
         self._tmp = tempfile.mkdtemp()
         self.today = date(2026, 6, 26)
 
@@ -220,7 +225,7 @@ class ThreeTierRenderingTest(unittest.TestCase):
         return Tier2Batch(claims=[
             Tier2Claim(
                 claim="Alphabet Q1 2026 revenue was $80.5B",
-                source_url="https://abc.xyz/investor/",
+                source_url="https://issuer.example/investor/",
                 verbatim_quote="Alphabet reported Q1 2026 revenue of $80.5 billion",
                 source_label="cninfo",  # using cninfo tier for authoritative
                 cross_check_status=CROSS_CHECK_CORROBORATED,
@@ -245,7 +250,7 @@ class ThreeTierRenderingTest(unittest.TestCase):
                     directional_implication="up",
                     falsification="wrong if cloud growth < 25% by Q3 2026",
                     source_label="cninfo",
-                    claim_url="https://abc.xyz/investor/",
+                    claim_url="https://issuer.example/investor/",
                     verbatim_quote="Cloud revenue grew 28% YoY",
                     ci=compute_ci(fetchable=True, source_label="cninfo",
                                   cross_check_status=CROSS_CHECK_CORROBORATED,
