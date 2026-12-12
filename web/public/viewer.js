@@ -49,12 +49,6 @@
         { key: 'risk_factors', icon: '⚠️', label: '风险因子', colorVar: '--amber' }
     ];
 
-    var DEFAULT_GATE_NAMES = [
-        '引用完整性', '数字一致性', '页码溯源', '来源标签',
-        '文件存在性', '路径解析',   '重复检测', '格式合规',
-        '范围检查',   '时间一致性', '实体引用', '元数据完整'
-    ];
-
     var DEFAULT_PASS_NAMES = [
         '内容扫描',
         '依赖漂移',
@@ -555,7 +549,7 @@
         if (Array.isArray(report.gates) && report.gates.length > 0) {
             return report.gates.map(function (g, i) {
                 return {
-                    num: i + 1,
+                    num: ((g.gate_name || '').match(/^G(\d+)/) || [])[1] || i + 1,
                     name: g.name || g.gate_name || ('G' + (i + 1)),
                     status: deriveGateStatus(g),
                     message: g.message || '',
@@ -568,59 +562,14 @@
         }
 
         // Otherwise, construct from defects + total_gates
-        var total = report.total_gates || 12;
         var defects = report.defects || [];
-        var gates = [];
-        var usedDefaultNames = {};
 
-        // First, add gates with defects
-        defects.forEach(function (d, i) {
-            var sev = (d.severity || '').toUpperCase();
-            var status = 'pass';
-            if (sev === 'FATAL' || sev === 'FAIL') status = 'fail';
-            else if (sev === 'WARN') status = 'warn';
-            else if (sev === 'SKIP') status = 'skip';
-            var name = d.gate_name || DEFAULT_GATE_NAMES[i] || ('Gate ' + (i + 1));
-            if (DEFAULT_GATE_NAMES.indexOf(name) !== -1) usedDefaultNames[name] = true;
-            gates.push({
-                num: i + 1,
-                name: name,
-                status: status,
-                message: d.message || '',
-                severity: sev,
-                file_path: d.file_path || '',
-                verbatim_quote: d.verbatim_quote || d.quote || '',
-                page_number: d.page_number != null ? d.page_number : null
-            });
+        // Old results did not store per-gate successes. Never guess their names.
+        return defects.map(function(d, i) {
+            return {num: i + 1, name: d.gate_name, status: deriveGateStatus(d),
+                    message: d.message || '', severity: d.severity, file_path: d.file_path};
         });
 
-        // Fill remaining gates with PASS status
-        var remaining = Math.max(0, total - defects.length);
-        var nextGateNum = defects.length + 1;
-        for (var i = 0; i < remaining; i++) {
-            var name = null;
-            for (var j = 0; j < DEFAULT_GATE_NAMES.length; j++) {
-                if (!usedDefaultNames[DEFAULT_GATE_NAMES[j]]) {
-                    name = DEFAULT_GATE_NAMES[j];
-                    usedDefaultNames[name] = true;
-                    break;
-                }
-            }
-            if (!name) name = '门控 ' + nextGateNum;
-            gates.push({
-                num: nextGateNum,
-                name: name,
-                status: 'pass',
-                message: '通过机械验证',
-                severity: '',
-                file_path: '',
-                verbatim_quote: '',
-                page_number: null
-            });
-            nextGateNum++;
-        }
-
-        return gates;
     }
 
     function renderAuditCard(report) {
@@ -743,7 +692,7 @@
 
         if (passes.length > 0) {
             passes.forEach(function (p, i) {
-                var rawStatus = String(p.status || 'skip').toLowerCase();
+                var rawStatus = String(p.status || (p.passed === true ? 'pass' : p.passed === false ? 'fail' : 'skip')).toLowerCase();
                 var statusCls = (rawStatus === 'pass' || rawStatus === 'passed' || rawStatus === 'ok')
                     ? 'pass-pass'
                     : (rawStatus === 'fail' || rawStatus === 'failed' || rawStatus === 'error')
@@ -753,7 +702,8 @@
                            statusCls === 'pass-fail' ? '✕' : '—';
                 var statusLabel = statusCls === 'pass-pass' ? '通过' :
                                   statusCls === 'pass-fail' ? '失败' : '跳过';
-                var name = p.name || p.pass || DEFAULT_PASS_NAMES[i] || ('Pass ' + (i + 1));
+                var labels = {content_scan:'内容扫描', dependency_drift:'依赖漂移', session_provenance:'会话追溯', truth_upgrade:'外部核查'};
+                var name = p.name || labels[p.pass_name] || p.pass || DEFAULT_PASS_NAMES[i] || ('Pass ' + (i + 1));
 
                 html += '<div class="pass-bar ' + statusCls + '" data-pass-index="' + i + '" tabindex="0" role="button" aria-expanded="false">';
                 html += '<span class="pass-icon">' + icon + '</span>';

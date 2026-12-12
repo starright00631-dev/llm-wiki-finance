@@ -224,7 +224,7 @@ class ThreeTierRenderingTest(unittest.TestCase):
                 verbatim_quote="Alphabet reported Q1 2026 revenue of $80.5 billion",
                 source_label="cninfo",  # using cninfo tier for authoritative
                 cross_check_status=CROSS_CHECK_CORROBORATED,
-                disclosed_date="2026-04-25",
+                disclosed_date=date.today().isoformat(),
             ),
             Tier2Claim(
                 claim="Unsourced claim with no URL",
@@ -249,7 +249,7 @@ class ThreeTierRenderingTest(unittest.TestCase):
                     verbatim_quote="Cloud revenue grew 28% YoY",
                     ci=compute_ci(fetchable=True, source_label="cninfo",
                                   cross_check_status=CROSS_CHECK_CORROBORATED,
-                                  disclosed_date="2026-04-25"),
+                                  disclosed_date=date.today().isoformat()),
                 ),
                 Tier3Claim(
                     scenario="Bear",

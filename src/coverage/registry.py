@@ -80,7 +80,10 @@ class CoverageRegistry:
         enriched = []
         for entry in names:
             enriched_entry = dict(entry)  # shallow copy; preserve originals
-            if entry.get("has_research"):
+            slug = entry.get("topic_slug") or f"company-{entry.get('ticker')}"
+            papers = self.project_root / "topics" / slug / "raw" / "papers"
+            enriched_entry["has_research"] = any(papers.glob("*.md"))
+            if enriched_entry["has_research"]:
                 self._enrich_with_research(enriched_entry)
             else:
                 self._enrich_without_research(enriched_entry)

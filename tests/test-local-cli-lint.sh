@@ -5,7 +5,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 CLI="$PROJECT_ROOT/scripts/llm-wiki"
-GOLDEN="$SCRIPT_DIR/fixtures/golden-wiki"
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+# A fresh fixture should stay fresh regardless of the checkout date.
+GOLDEN="$tmpdir/golden"
+cp -R "$SCRIPT_DIR/fixtures/golden-wiki" "$GOLDEN"
+mkdir -p "$GOLDEN/inbox/.processed"
+python3 - "$GOLDEN" <<'PYTHON'
+import datetime, pathlib, re, sys
+for article in pathlib.Path(sys.argv[1], 'wiki').glob('*/*.md'):
+    text = article.read_text()
+    article.write_text(re.sub(r"(?m)^verified: .*", "verified: " + datetime.date.today().isoformat(), text))
+PYTHON
 PASS=0
 FAIL=0
 TOTAL=0
@@ -60,8 +71,6 @@ expect_failure_contains \
   "Invalid type" \
   "$CLI" lint "$SCRIPT_DIR/fixtures/defects/bad-frontmatter"
 
-tmpdir="$(mktemp -d)"
-trap 'rm -rf "$tmpdir"' EXIT
 mkdir "$tmpdir/wiki"
 cp -R "$GOLDEN/." "$tmpdir/wiki/"
 mv "$tmpdir/wiki/wiki/concepts/sample-concept.md" \
@@ -189,14 +198,14 @@ summary: "Quantum Canary source fixture for fuzzy source repair."
 
 # Quantum Canary Satoshi Coins
 EOF
-cat > "$legacy_repair/wiki/topics/legacy-topic.md" <<'EOF'
+cat > "$legacy_repair/wiki/topics/legacy-topic.md" <<EOF
 ---
 title: "Legacy Topic"
 tags: [legacy, quantum]
 confidence: high
 sources: [quantum-canary]
 created: 2026-01-04
-updated: 2026-01-04
+updated: $(date +%Y-%m-%d)
 ---
 
 # Legacy Topic

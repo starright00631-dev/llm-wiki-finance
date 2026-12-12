@@ -383,6 +383,10 @@ def generate_brief(project_root, date=None):
         except (json.JSONDecodeError, OSError):
             coverage = []
 
+    for item in coverage:
+        slug = item.get("topic_slug") or f"company-{item.get('ticker')}"
+        item["has_research"] = any((topics_dir / slug / "raw/papers").glob("*.md"))
+
     # Group coverage by field (5-field enum, see coverage.fields)
     by_field = {}
     for c in coverage:

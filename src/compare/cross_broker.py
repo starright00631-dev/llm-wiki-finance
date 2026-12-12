@@ -19,6 +19,7 @@ Usage:
     artifacts = build_comparison_artifacts([extract1, extract2, extract3])
 """
 from __future__ import annotations
+from statistics import median
 
 import json
 import re
@@ -194,7 +195,7 @@ def build_assumption_decomposition_matrix(extracts: list[dict]) -> dict:
             if len(values) >= 2:
                 vmax = max(values)
                 vmin = min(values)
-                vmed = sorted(values)[len(values) // 2]
+                vmed = median(values)
                 spread = vmax - vmin
                 spread_pct = (spread / vmed * 100) if vmed else 0
                 dispersions.append({
@@ -279,10 +280,14 @@ def build_tp_trajectory_drift_monitor(extracts: list[dict]) -> dict:
     tps_with_values = [t for t in trajectory if t["target_price"] is not None]
     drift_signals = []
 
-    if len(tps_with_values) >= 2:
+    # Comparing different brokers measures dispersion, not a house revision.
+    for house in sorted({t["broker"] for t in tps_with_values}):
+        history = [t for t in tps_with_values if t["broker"] == house]
+        if len(history) < 2:
+            continue
         # Compare earliest vs latest TP
-        earliest = tps_with_values[0]
-        latest = tps_with_values[-1]
+        earliest = history[0]
+        latest = history[-1]
         delta = latest["target_price"] - earliest["target_price"]
         delta_pct = (delta / earliest["target_price"] * 100) if earliest["target_price"] else 0
         drift_signals.append({
@@ -634,10 +639,8 @@ def build_comparison_artifacts(extracts: list[dict]) -> dict:
     except Exception as exc:
         artifacts["bpqs_scorecard"] = {"error": str(exc), "ranking": []}
 
-    # Resolve ticker + company from extract metadata (replaces hardcoded 600353).
-    # Falls back to "600353" / "旭光电子" only if metadata is absent.
-    ticker = extracts[0].get("_ticker") or "600353"
-    company = extracts[0].get("_company") or "旭光电子"
+    ticker = extracts[0].get("_ticker") or ""
+    company = extracts[0].get("_company") or ticker
 
     return {
         "ticker": ticker,

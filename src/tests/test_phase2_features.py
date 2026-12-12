@@ -1,7 +1,7 @@
 # test_phase2_features.py -- Unit tests for Phase 2 features of the ICM-Marcus finance wiki.
 # Covers: consensus engine, mock compiler, renderer, coverage registry,
 # audit pipeline, brief generator, ticker brief.
-# Uses REAL project data: 3 broker papers under topics/company-600353/raw/papers/.
+# Synthetic, isolated inputs. Never depend on private research in topics/.
 # Run: python -m unittest src.tests.test_phase2_features -v
 
 from __future__ import annotations
@@ -39,11 +39,44 @@ from consensus.engine import (  # noqa: E402
 from coverage.registry import enrich_coverage  # noqa: E402
 
 
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+_fixture = tempfile.TemporaryDirectory()
+_PROJECT_ROOT = Path(_fixture.name)
 _TICKER = "600353"
 _TOPIC_SLUG = f"company-{_TICKER}"
 _PAPERS_DIR = _PROJECT_ROOT / "topics" / _TOPIC_SLUG / "raw" / "papers"
 _GUOTAI_PAPER = _PAPERS_DIR / "2026-05-21_\u56fd\u6cf0\u6d77\u901a_\u65ed\u5149\u7535\u5b50-600353.md"
+
+
+def setUpModule():
+    import json
+    _PAPERS_DIR.mkdir(parents=True)
+    coverage = dict(covered_names=[dict(ticker=_TICKER, name="测试标的", sector="示例",
+                                        topic_slug=_TOPIC_SLUG, priority="tier2")])
+    (_PROJECT_ROOT / "topics/_coverage.json").write_text(json.dumps(coverage), encoding="utf8")
+    for broker in ("国泰海通", "东北证券", "浙商证券"):
+        path = _GUOTAI_PAPER if broker == "国泰海通" else _PAPERS_DIR / f"2025-01-01_{broker}.md"
+        path.write_text(f"""---
+broker: "{broker}"
+report_date: 2025-01-01
+stock_code: 600353
+---
+合成单元测试样本，非真实研报。
+投资评级：增持
+目标价：27.83元
+预计2026年营业收入 12亿元
+归母净利润 2亿元
+EPS: 0.25 / 0.36 / 0.42 元 (2026-2028E)
+市盈率 14倍
+毛利率 30%
+## 投资逻辑
+1. 订单增长有望支持下一年度收入增长，渠道扩展也可能提供增量。
+## 风险提示
+- 需求下滑或新产品验证不及预期，可能导致订单延后。
+""", encoding="utf8")
+
+
+def tearDownModule():
+    _fixture.cleanup()
 
 
 class ConsensusEngineTest(unittest.TestCase):
@@ -120,7 +153,7 @@ class MockCompilerTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.assertTrue(_GUOTAI_PAPER.exists(), f"missing: {_GUOTAI_PAPER}")
+        assert _GUOTAI_PAPER.exists(), f"missing: {_GUOTAI_PAPER}"
         cls.pdf_text = _GUOTAI_PAPER.read_text(encoding="utf-8")
         cls.result = _mock_compile(
             cls.pdf_text,
