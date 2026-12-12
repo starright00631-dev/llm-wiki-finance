@@ -8,7 +8,7 @@ npm ci
 npm start
 ```
 
-[首页](http://127.0.0.1:3000/) · [健康检查](http://127.0.0.1:3000/api/health) · [晨会](http://127.0.0.1:3000/landing.html)
+[投研终端](http://127.0.0.1:3000/) · [批量取数与研究口径](PANEL.md) · [公司研究](http://127.0.0.1:3000/research.html) · [健康检查](http://127.0.0.1:3000/api/health) · [晨会](http://127.0.0.1:3000/landing.html)
 
 ## 材料格式
 

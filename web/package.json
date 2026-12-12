@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node server.js",
     "seed": "node seed_demo.js",
-    "test": "node test_integration.js && node --test test_research.js"
+    "test": "node test_integration.js && node --test test_research.js test_lab.js",
+    "export:terminal": "node export_terminal.js"
   },
   "dependencies": {
     "@koa/multer": "^4.0.0",

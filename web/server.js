@@ -7,7 +7,7 @@
  * was mandated after the koa-connect wrapper caused ctx leaks.
  *
  * Routes:
- *   GET  /                            -> redirect to /research.html
+ *   GET  /                            -> redirect to /terminal.html
  *   GET  /upload                      -> serve web/public/upload.html
  *   GET  /query                       -> serve web/public/query.html
  *   GET  /result/:id                  -> serve web/public/viewer.html
@@ -436,7 +436,19 @@ function validateTopicSlug(topicSlugRaw) {
 // Routes
 // ---------------------------------------------------------------------------
 
-router.get('/', ctx => ctx.redirect('/research.html'));
+router.get('/', ctx => ctx.redirect('/terminal.html'));
+const lab = require('./public/lab/engine');
+const disclosures = lab.validate(require('./public/lab/disclosures.json'));
+router.get('/api/panel', ctx => {
+  const {asof = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0, 10), mode = 'ytd', period} = ctx.query;
+  if (!/^\d{4}-\d\d-\d\d$/.test(asof) || !Number.isFinite(Date.parse(asof)) ||
+      new Date(asof).toISOString().slice(0, 10) !== asof || !['ytd', 'single'].includes(mode) ||
+      (period && !/^20\d\d(?:FY|Q[123])$/.test(period))) ctx.throw(400, '请检查日期、报告期和口径');
+  const panel = lab.snapshot(disclosures, asof);
+  const latest = panel.map(r => r.period).sort((x,y) => lab.endKey(y).localeCompare(lab.endKey(x)))[0];
+  ctx.body = {asof, mode, period: period || latest || null,
+    rows: lab.screens(panel, period || latest, mode)};
+});
 router.get('/api/health', ctx => {
   ctx.body = {status: 'ok', pdf: pdfReady, timestamp: new Date().toISOString()};
 });
