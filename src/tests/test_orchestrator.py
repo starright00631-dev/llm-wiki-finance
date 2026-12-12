@@ -738,9 +738,10 @@ class RegulationFreshnessRegistryTest(unittest.TestCase):
 
     def test_fresh_source_not_flagged(self) -> None:
         agent = self._agent()
-        # CSRC cadence = 180 days. Source reviewed 2026-06-01 (within window).
+        from datetime import date
+        reviewed = date.today().isoformat()
         ref = self._write_wiki_ref(
-            "fresh.md", ingested="2026-06-01", last_reviewed="2026-06-01",
+            "fresh.md", ingested=reviewed, last_reviewed=reviewed,
         )
         synthesis = "根据《证券法》第5条，应披露。"
         result = agent._check_regulation_freshness(synthesis, [ref])

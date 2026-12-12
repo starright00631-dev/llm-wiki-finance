@@ -401,8 +401,8 @@
             <div class="hero-eyebrow">CROSS-BROKER COMPARISON · 决策级比较</div>
             <h1 id="heroTitle">加载中…</h1>
             <p class="hero-subtitle">
-                跨券商结构化比较 — 不是「目标价是多少」的问答玩具，而是投资逻辑盲点、假设分歧、目标价漂移、催化剂证伪、风险覆盖盲点、估值方法比较六大决策级工件。
-                每个数字均附原文逐字引用，可通过 G7 字节匹配验证。
+                此页使用各家最新一份已编译研报进行探索性比较，未提取到的内容仍需人工核对。
+                <a id="workbench" href="/">回到公司研究核对历史预期与实际值</a>
             </p>
             <div class="hero-meta" id="heroMeta">
                 <span>加载中…</span>
@@ -414,13 +414,13 @@
         </div>
 
         <div class="footer">
-            ICM MARCUS · 跨券商比较 · 每个数字均可溯源至原文逐字引用 · G7 BYTE-FOUND GROUNDING
+            ICM MARCUS · 跨券商比较 · 本地提取 · 请结合原报告复核
         </div>
     </main>
 
     <script src="compare-features.js"></script>
     <script>
-        const ticker = new URLSearchParams(location.search).get('ticker') || '600353';
+        const ticker = new URLSearchParams(location.search).get('ticker');
 
         async function loadComparison() {
             try {
@@ -438,7 +438,7 @@
                         <div class="error-title">比较构建失败</div>
                         <div>${escapeHtml(e.message)}</div>
                         <div style="margin-top: 12px; font-size: 0.8125rem; color: var(--ink-muted);">
-                            提示：首次加载需调用 LLM 提取结构化数据，可能需要 30-60 秒。请稍后重试。
+                            <a href="/">返回公司研究，导入材料</a>
                         </div>
                     </div>`;
                 document.querySelector('.loading')?.remove();
@@ -450,7 +450,7 @@
             document.getElementById('heroMeta').innerHTML = `
                 <span class="byline-item"><span class="num">${data.broker_count}</span> 家券商</span>
                 <span class="byline-item"><span class="num">${Object.keys(data.artifacts || {}).length}</span> 个比较工件</span>
-                <span class="byline-item">报告期 <span class="num">${data.brokers.map(b => b.split(' ')[1]).join(' / ')}</span></span>
+                <span class="byline-item">报告期 <span class="num">${data.brokers.map(b => escapeHtml(b.split(' ')[1])).join(' / ')}</span></span>
             `;
 
             const a = data.artifacts;
@@ -714,7 +714,11 @@
             })[c]);
         }
 
-        loadComparison();
+        if (/^\d{6}$/.test(ticker)) {
+            document.getElementById('workbench').href = '/research.html?topic=company-' + ticker;
+            loadComparison();
+        }
+        else location.replace('/research.html');
     </script>
 </body>
 </html>

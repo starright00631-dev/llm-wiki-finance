@@ -810,7 +810,7 @@ def _extract_metrics(text: str) -> list[dict]:
         full_re = re.compile(
             r"(?P<label>" + label_re + r")"
             r"[^\d\n]{0,20}?"  # gap between label and first number (no newline)
-            r"(?P<first>\d+(?:\.\d+)?)",
+            r"(?P<first>\d+(?:\.\d+)?)\s*" + re.escape(unit),
             re.IGNORECASE,
         )
         m = full_re.search(text)

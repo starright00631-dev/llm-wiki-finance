@@ -1,107 +1,60 @@
-# ICM Marcus — Web Pretotype
+# 本地运行与验证
 
-上传券商研报 PDF，获取带 12 重机械审计的引用答案。
+请从完整仓库运行，Web 服务依赖同级的 `src/`。Node.js 20+，Python 3.10+，PDF 使用 Poppler。Ubuntu 可安装 `poppler-utils`，macOS 可安装 `poppler`，Windows 请将包含 `pdftotext.exe` 的目录加入 PATH。默认尝试 python3 和 python，也可在 web/.env 里将 PYTHON 设成解释器绝对路径。
 
-## 快速开始
-
-### 前置条件
-
-1. **Node.js** 18+ (for backend)
-2. **Python** 3.10+ (for pipeline)
-3. **pdftotext** (for PDF text extraction)
-   - macOS: `brew install poppler`
-   - Ubuntu: `apt-get install poppler-utils`
-   - Windows: 下载 poppler 并添加到 PATH
-
-### 安装
-
-```bash
+```sh
 cd web
-npm install
-```
-
-### 生成示例数据
-
-```bash
-# 使用已有的 raw/papers/ 数据预生成示例结果
-node seed_demo.js
-```
-
-### 启动服务
-
-```bash
+npm ci
 npm start
-# 或
-node server.js
 ```
 
-服务启动后访问 http://localhost:3000
+[首页](http://127.0.0.1:3000/) · [健康检查](http://127.0.0.1:3000/api/health) · [晨会](http://127.0.0.1:3000/landing.html)
 
-### 运行测试
+## 材料格式
 
-```bash
+同一股票使用同一代码和一致的机构名。使用实际发布日，避免拿报告期末日期代替发布日。首次导入先检查证据库，再用于论点跟踪。
+
+```text
+预计2026年归母净利润12亿元。2026E EPS 1.50元。
+财年                  2025A    2026E    2027E
+归母净利润(百万元)       950     1200     1450
+EPS(元/股)              1.18     1.50     1.81
+```
+
+披露材料可使用「2026年归母净利润11.2亿元。」。年报和预测分开导入，表头与数值列数必须一致。表格保留标题行和数据行。仅明确的归母口径参与归母净利润分析。缺少日期的旧材料不参与时点计算。旧版无日期主题可通过不指定 asof 的问答检索。新工作台只读取通过编译登记的来源，原始内容指纹异常会排除并提示。
+
+## 接口
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| POST | /api/example | 写入独立历史案例，不拉取外部报告 |
+| POST | /api/ingest-text | JSON 包含 topic_slug、kind、report_date、title、company、text，券商材料需 broker，可选 source 链接 |
+| POST | /api/upload | 使用 multipart，字段 pdf 代替 text，最多 10 MB |
+| POST | /api/ingest-url | 字段 url 代替 text，接受直接返回的 UTF-8 网页或纯文本，拒绝跳转 |
+| GET | /api/research/company-600519?asof=2026-04-17 | 获取研究摘要、修订、预测、分解、触发条件及证据 |
+| GET | /api/research/:topic/source/:id | 用材料内容哈希回查本地正文 |
+| POST | /api/query | question、topic_slug、可选 asof 和 rerank，分析结果与引文分开返回 |
+| POST | /api/research/:topic/rules | claim、counter、next、year 字符串、key、op（小于或大于）、数值 limit 和 due |
+| GET | /api/result/:id | 当次编译审计结果，按实际执行项目列示 |
+| GET | /api/audit/log | 本地合规规则触发记录 |
+
+kind 取 broker、filing 或 note。公司主题格式为 company- 加六位代码。归档论文和编译索引位于项目根目录 topics/，审计日志在 logs/，上传结果在 web/results/。同一主题的写入在单个 Node 进程中排队。请勿启动多个写入同一数据目录的服务。
+
+## 模型与隐私
+
+不配置密钥即可使用工作台。可将 .env.example 复制为 .env，填入自己可用的 OpenAI 兼容服务地址、模型名与密钥。在新版问答里勾选模型重排会发送问题与至多 24 条候选片段，返回值仅接受候选编号，调用失败则回到本地检索。数字由本地函数计算。旧版单股简报仍可使用既有模型综合流程，处理保密资料时请勿配置外部密钥。
+
+PDF 使用临时文件提取文本。若合规门替换了敏感字段，原始二进制不归档，只保留处理后的文本。规则不能涵盖所有敏感信息。哈希与页内匹配说明材料和摘录的关系，无法证明来源真实性或经济判断。输入的 source 仅标注出处，页面不会自行访问链接。不要把无登录保护的服务直接暴露到公网。
+
+## 验证
+
+```sh
+# web/，需 Poppler。新测试在临时副本里生成两份独立 PDF，依次上传并检查正文。
 npm test
-# 或
-node test_integration.js
+# 回到仓库根目录，使用隔离的 Python 环境
+cd ..
+python -m pip install pytest
+PYTHONPATH=src python -m pytest -q src/tests
 ```
 
-## 使用流程
-
-1. 访问 http://localhost:3000 — 上传表单
-2. 选择一份券商研报 PDF（最大 10MB）
-3. 输入问题（如"目标价是多少？"）
-4. 点击"提交分析"
-5. 等待 30-90 秒（12 重审计运行中）
-6. 查看带引用的答案和审计报告
-7. 复制链接分享给他人
-
-## 架构
-
-```
-web/
-├── server.js              # Koa 后端服务
-├── storage.js             # 本地文件存储
-├── rate_limiter.js        # IP 限流
-├── cli_wrapper.js         # (可选) Node CLI 包装
-├── run_pipeline.py        # Python 管道入口
-├── run_pipeline_demo.py   # Python 管道（示例模式）
-├── seed_demo.js           # 示例数据生成
-├── test_integration.js    # 集成测试
-├── uploads/               # 上传的 PDF（自动创建）
-├── results/               # 分析结果（自动创建）
-└── public/
-    ├── landing.html       # 落地页
-    ├── index.html         # 上传表单
-    ├── viewer.html        # 结果查看
-    ├── viewer.js          # 结果查看逻辑
-    ├── demo.html          # 示例列表
-    └── styles.css         # 共享样式
-```
-
-## 12 重机械审计
-
-| 门控 | 名称 | 检查内容 |
-|------|------|----------|
-| G1 | PDF SHA256 | PDF 二进制哈希验证 |
-| G2 | 页面引用 | 引用文字在 PDF 指定页面可定位 |
-| G3 | 数字覆盖 | wiki 正文中每个数字在引用中出现 |
-| G4 | 无占位符 | CJK 感知的占位符检测 |
-| G5 | 跨源数字 | wiki 数字在引用的 raw 文件中可找到 |
-| G6 | 证伪量化 | 证伪条件含数字阈值 |
-| G7 | 引用闭环 | 引用字符串长度≥20且修改时间早于查询 |
-| G8 | 来源防洗 | wiki origin 与 raw origin 一致 |
-| G9 | 答案锚定 | 答案数字在引用 wiki 文件中可找到 |
-| G10 | 日志哈希 | 日志条目哈希与文件一致 |
-| G11 | URL 状态 | source_url 返回 HTTP 200 |
-| G13 | 来源域名 | origin 标签与 source_url 域名匹配 |
-
-## 限制
-
-- 本原型为本地部署，不涉及云服务
-- "提取关键信息"步骤为模板化（非 LLM），Phase 2 将接入真实 LLM
-- 无用户认证，IP 限流（10次/小时）
-- PDF 上传后保存在本地，7 天后应手动清理
-
-## ⚠️ 非投资建议
-
-本工具仅提供基于公开研报的信息整理与溯源，不构成任何投资建议。
+研究测试覆盖同日冲突、预测截止日、单位、同比与金额分离、表格页码、并发保存、重复材料、篡改排除、论点触发和历史样本。无须私有 PDF 或在线模型。

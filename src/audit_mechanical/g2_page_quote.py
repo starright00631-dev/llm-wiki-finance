@@ -21,7 +21,7 @@ def _strip_page_marker(quote: str) -> str:
     return _PAGE_MARKER_RE.sub("", quote).strip()
 
 
-def gate_page_bounded_quote(verbatim_quote: str, page_number: int, pdf_path: str):
+def gate_page_bounded_quote(verbatim_quote: str, page_number: int, pdf_path: str, *, pages=None):
     """Verify that verbatim_quote appears on page_number of the PDF.
 
     Normalizes both the quote and the PDF page text via:
@@ -32,7 +32,8 @@ def gate_page_bounded_quote(verbatim_quote: str, page_number: int, pdf_path: str
     """
     # Extract PDF pages
     try:
-        pages = extract_pdf_pages(pdf_path)
+        if pages is None:
+            pages = extract_pdf_pages(pdf_path)
     except Exception as exc:
         return fatal_result(
             GATE_NAME,

@@ -21,6 +21,7 @@ from . import (
 )
 from .g1_sha256 import gate_pdf_sha256
 from .g2_page_quote import gate_page_bounded_quote
+from .pdf_text import PdfTextError, extract_pdf_pages
 from .g3_number_coverage import gate_number_coverage
 from .g4_no_placeholder import gate_no_placeholder
 from .g5_cross_source import gate_cross_source_numeric
@@ -157,6 +158,12 @@ def _read_sha256_from_log(log_path: str, raw_path: str) -> str | None:
 
 
 def _add_result(report: AuditReport, result) -> None:
+    report.gates.append(dict(
+        gate_name=result.gate_name,
+        passed=result.passed,
+        message=result.message,
+        severity=result.defect.severity if result.defect else "",
+    ))
     report.total_gates += 1
     if result.passed:
         report.passed += 1
@@ -223,13 +230,10 @@ def run_all_gates(
     if falsification:
         _add_result(report, gate_falsification_numeric(falsification))
 
-    # G1: PDF sha256 — verify against expected hash recorded in log.md at
-    # ingest time. Without the expected hash, G1 only computes the hash
-    # (introspection mode) and trivially passes. Reading the log closes that
-    # loophole.
+    # PDF and Markdown have independent hashes. G10 checks the raw Markdown.
     if Path(pdf_path).exists():
         expected_sha256 = (
-            _read_sha256_from_log(log_path, raw_path) if log_path else None
+            raw_fm.get("pdf_sha256") or (_read_sha256_from_log(log_path, pdf_path) if log_path else None)
         )
         _add_result(
             report,
@@ -240,10 +244,14 @@ def run_all_gates(
     # not just the first. The original `break` after the first match allowed
     # fabricated quotes on later pages to pass unaudited.
     if Path(pdf_path).exists() and verbatim_quotes:
+        try:
+            pages = extract_pdf_pages(pdf_path)
+        except PdfTextError:
+            pages = []
         for q in verbatim_quotes:
             page = _extract_page_number(q)
             if page is not None:
-                _add_result(report, gate_page_bounded_quote(q, page, pdf_path))
+                _add_result(report, gate_page_bounded_quote(q, page, pdf_path, pages=pages))
 
     # G7: query citation closed-loop. Use REAL citations from the LLM result
     # when available; the legacy ``raw_content[:200]`` stub trivially passed

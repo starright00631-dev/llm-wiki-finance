@@ -58,6 +58,7 @@ class AuditReport:
     passed: int = 0
     failed: int = 0
     defects: list = field(default_factory=list)
+    gates: list = field(default_factory=list)
 
     @property
     def ok(self) -> bool:

@@ -7,7 +7,7 @@
  * was mandated after the koa-connect wrapper caused ctx leaks.
  *
  * Routes:
- *   GET  /                            -> redirect to /landing.html
+ *   GET  /                            -> redirect to /research.html
  *   GET  /upload                      -> serve web/public/upload.html
  *   GET  /query                       -> serve web/public/query.html
  *   GET  /result/:id                  -> serve web/public/viewer.html
@@ -28,7 +28,6 @@ const path = require('path');
 const fs = require('fs');
 const dns = require('dns');
 const dnsPromises = dns.promises;
-const crypto = require('crypto');
 
 // --- .env loading (optional, makes LLM_API_KEY available to subprocess) -----
 // Try dotenv first; fall back to manual parsing so the server works even
@@ -73,21 +72,15 @@ const PROJECT_ROOT = path.join(__dirname, '..');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PYTHON_SCRIPT = path.join(__dirname, 'run_pipeline.py');
 const GET_WIKI_SCRIPT = path.join(__dirname, 'get_wiki.py');
-const QUERY_SCRIPT = path.join(__dirname, 'query_pipeline.py');
+const { spawnSync } = require('child_process');
+const PYTHON = (process.env.PYTHON ? [process.env.PYTHON] : ['python3', 'python']).find(bin =>
+  spawnSync(bin, ['-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).status === 0
+);
+if (!PYTHON) throw new Error('Python 3.10+ required. Set PYTHON to your interpreter path.');
+const pdfReady = spawnSync('pdftotext', ['-v']).status === 0;
 const PIPELINE_TIMEOUT_MS = 120000; // Marcus abandons after 2 minutes
 const WIKI_SCRIPT_TIMEOUT_MS = 30000;
-const QUERY_TIMEOUT_MS = 90000; // LLM synthesis across articles
 const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10MB
-const MAX_QUESTION_CHARS = 500;
-
-// FIX (DEFECT 4): Query cache TTL. The Python query_pipeline.py writes
-// SHA256-keyed cache files to cache/query/*.json with no expiry, so mock-mode
-// garbage from a previous run can be served as real. The Node.js layer prunes
-// stale entries before invoking Python (see pruneStaleQueryCache), which makes
-// Python see a cache miss and re-run the LLM. Default: 24 hours.
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 86400000 ms
-const QUERY_CACHE_DIR = path.join(PROJECT_ROOT, 'cache', 'query');
-
 // Topic slug validator (path traversal prevention)
 const SLUG_RE = /^[a-zA-Z0-9_-]+$/;
 
@@ -96,6 +89,7 @@ const SLUG_RE = /^[a-zA-Z0-9_-]+$/;
 function buildPythonEnv() {
   return {
     ...process.env,
+    PYTHONUTF8: '1',
     // Critical: Python scripts import from src/ (e.g. coverage.fields,
     // consensus.engine). Without this, generator.py fails with
     // ModuleNotFoundError: No module named 'coverage' — breaking
@@ -160,6 +154,10 @@ app.use(async (ctx, next) => {
 // ---------------------------------------------------------------------------
 app.use(async (ctx, next) => {
   ctx.set('X-Content-Type-Options', 'nosniff');
+  if (ctx.path.startsWith('/api/')) {
+    ctx.set('Cache-Control', 'no-store');
+    if (ctx.method !== 'GET' && ctx.get('sec-fetch-site') === 'cross-site') ctx.throw(403);
+  }
   await next();
 });
 
@@ -175,7 +173,7 @@ async function listTopics() {
   try {
     const entries = await fs.promises.readdir(topicsDir, { withFileTypes: true });
     return entries
-      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .filter((e) => e.isDirectory() && /^[a-zA-Z0-9]/.test(e.name))
       .map((e) => e.name)
       .sort();
   } catch (err) {
@@ -183,47 +181,11 @@ async function listTopics() {
   }
 }
 
-// FIX (DEFECT 4): Prune stale query cache entries before invoking Python.
-// query_pipeline.py caches results in cache/query/<sha256>.json with no TTL.
-// Without this prune, mock-mode garbage from a previous run (or any stale
-// answer) would be served as fresh. We delete any cache file whose mtime is
-// older than CACHE_TTL_MS, so Python sees a miss and re-runs the pipeline.
-// Errors are logged and swallowed — cache pruning must never break a query.
-async function pruneStaleQueryCache() {
-  let entries;
-  try {
-    entries = await fs.promises.readdir(QUERY_CACHE_DIR, { withFileTypes: true });
-  } catch (err) {
-    // ENOENT is expected on a fresh install; nothing to prune.
-    return;
-  }
-  const now = Date.now();
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-    const full = path.join(QUERY_CACHE_DIR, entry.name);
-    try {
-      const stat = await fs.promises.stat(full);
-      if (now - stat.mtimeMs > CACHE_TTL_MS) {
-        await fs.promises.unlink(full);
-        console.log(`[query-cache] pruned stale entry ${entry.name} (age=${Math.round((now - stat.mtimeMs) / 1000)}s)`);
-      }
-    } catch (statErr) {
-      // File may have been removed concurrently; not fatal.
-      console.warn(`[query-cache] could not stat ${entry.name}:`, statErr.message);
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Multi-source ingest helpers (URL + text)
-// ---------------------------------------------------------------------------
-
 const MAX_URL_LENGTH = 2000;
 const MAX_TEXT_BYTES = 100 * 1024;       // 100KB for text ingest
 const MAX_URL_CONTENT_BYTES = 10 * 1024 * 1024; // 10MB for URL fetch
 const URL_FETCH_TIMEOUT_MS = 30000;      // 30s
 const MAX_QUESTION_LENGTH = 500;
-const MAX_TITLE_LENGTH = 200;
 
 const PRIVATE_HOSTNAMES = new Set([
   'localhost', '0.0.0.0', '::', '::1', '[::1]', 'ip6-localhost',
@@ -248,6 +210,7 @@ function isPrivateIPv4(ip) {
 
 function isPrivateIPv6(ip) {
   const lower = ip.toLowerCase();
+  if (lower.startsWith('::ffff:')) return true;
   if (lower === '::1' || lower === '::') return true;
   if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7
   if (lower.startsWith('fe8') || lower.startsWith('fe9') ||
@@ -280,12 +243,14 @@ async function validateUrlSafe(urlStr) {
   if (PRIVATE_HOSTNAMES.has(hostname.toLowerCase())) {
     return { safe: false, reason: 'Hostname is blocked (localhost/private)' };
   }
+  let resolved;
   // Resolve hostname and reject if any resolved IP is private
   try {
     const addresses = await dnsPromises.lookup(hostname, { all: true });
     if (addresses.length === 0) {
       return { safe: false, reason: 'Could not resolve hostname' };
     }
+    resolved = addresses[0];
     for (const addr of addresses) {
       if (isPrivateIP(addr.address)) {
         return { safe: false, reason: 'Hostname resolves to a private IP address' };
@@ -294,7 +259,36 @@ async function validateUrlSafe(urlStr) {
   } catch (err) {
     return { safe: false, reason: 'DNS resolution failed: ' + (err.message || 'unknown error') };
   }
-  return { safe: true, parsed };
+  return { safe: true, parsed, address: resolved };
+}
+
+// Pin the validated address and reject redirects. Keep the byte cap active while streaming.
+function fetchArticle({parsed, address}) {
+  return new Promise((resolve, reject) => {
+    const client = parsed.protocol === 'https:' ? require('https') : require('http');
+    const request = client.get(parsed, {
+      agent: false, signal: AbortSignal.timeout(URL_FETCH_TIMEOUT_MS),
+      lookup: (_host, opts, cb) => opts.all ? cb(null, [address]) : cb(null, address.address, address.family),
+    }, res => {
+      if (res.statusCode !== 200 || !/^text\/(plain|html)/i.test(res.headers['content-type'] || '')) {
+        res.destroy();
+        return reject(Object.assign(new Error('请使用直接返回正文的网页地址'), {status: 422}));
+      }
+      const chunks = [];
+      let size = 0;
+      res.on('error', reject);
+      res.on('data', chunk => {
+        size += chunk.length;
+        if (size > MAX_URL_CONTENT_BYTES) {
+          res.destroy();
+          return reject(Object.assign(new Error('网页过大'), {status: 413}));
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    });
+    request.on('error', reject);
+  });
 }
 
 // Basic HTML → plain text conversion (no external dependencies).
@@ -337,73 +331,83 @@ function extractHtmlTitle(html) {
   return title.trim();
 }
 
-// Slugify text for filename use (lowercase, hyphenated, max 40 chars).
-function slugifyText(text) {
-  let slug = (text || '').toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-  if (!slug) slug = 'ingest';
-  return slug;
-}
+const queues = new Map();
 
-function makeRawFilename(sourceText) {
-  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-  const slug = slugifyText(sourceText);
-  const rand = crypto.randomBytes(3).toString('hex');
-  return `${today}-${slug}-${rand}.md`;
-}
-
-// Save a raw source file under topics/<topic_slug>/raw/<subdir>/<filename>.md
-async function saveRawSource(topicSlug, subdir, filename, frontmatter, body) {
-  const dir = path.join(PROJECT_ROOT, 'topics', topicSlug, 'raw', subdir);
-  await fs.promises.mkdir(dir, { recursive: true });
-  const filepath = path.join(dir, filename);
-  const content = frontmatter + '\n\n' + body;
-  await fs.promises.writeFile(filepath, content, 'utf-8');
-  return filepath;
-}
-
-// Shared pipeline runner — calls run_pipeline.py and returns parsed JSON.
-async function runPipeline(filepath, question, topicSlug) {
-  return new Promise((resolve, reject) => {
-    const args = [PYTHON_SCRIPT, filepath, question, topicSlug];
-    const env = buildPythonEnv();
-    execFile(
-      'python',
-      args,
-      { cwd: PROJECT_ROOT, env, timeout: PIPELINE_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 },
-      (err, stdout, stderr) => {
-        if (err) {
-          if (stderr) {
-            console.error('[pipeline] stderr:', stderr.toString().slice(0, 2000));
-          }
-          if (err.killed) {
-            return reject(new Error(`Pipeline timed out after ${PIPELINE_TIMEOUT_MS / 1000}s`));
-          }
-          if (err.code === 'ENOENT') {
-            return reject(new Error('Python executable not found. Ensure "python" is on PATH.'));
-          }
-          return reject(new Error(`Pipeline failed: ${err.message}`));
-        }
-        let parsed;
+// Serialize writers per topic so neither the registry nor the hash chain loses updates.
+async function runWorker(data) {
+  const slug = validateTopicSlug(data.topic_slug);
+  const job = (queues.get(slug) || Promise.resolve()).catch(() => {}).then(() =>
+    new Promise((resolve, reject) => {
+      const child = execFile(PYTHON, [PYTHON_SCRIPT], {
+        cwd: PROJECT_ROOT, env: buildPythonEnv(), timeout: PIPELINE_TIMEOUT_MS,
+        maxBuffer: 24 * 1024 * 1024,
+      }, (err, stdout) => {
+        if (err) return reject(err);
         try {
-          parsed = JSON.parse(stdout.toString());
-        } catch (e) {
-          console.error('[pipeline] non-JSON stdout (first 500 chars):', stdout.toString().slice(0, 500));
-          return reject(new Error('Pipeline did not return valid JSON'));
-        }
-        resolve(parsed);
-      }
-    );
-  });
+          const result = JSON.parse(stdout);
+          if (result.status === 422) return reject(Object.assign(new Error(result.error), {status: 422}));
+          resolve(result);
+        } catch (error) { reject(error); }
+      });
+      child.stdin.on('error', () => {}); // execFile callback handles early exit
+      child.stdin.end(JSON.stringify({...data, topic_slug: slug}));
+    })
+  );
+  queues.set(slug, job);
+  try { return await job; }
+  finally { if (queues.get(slug) === job) queues.delete(slug); }
 }
+
+function invalidateResearch() {
+  _coverageEnrichCache = null;
+  consensusCache.clear();
+  metricsCache.clear();
+}
+
+function budget(ctx) {
+  if (!canUpload(ctx.ip)) ctx.throw(429, '已达到本小时的导入上限');
+  ctx.set('X-RateLimit-Remaining', String(remaining(ctx.ip)));
+}
+
+async function ingest(ctx, input) {
+  const b = ctx.request.body || {};
+  const result = await runWorker({
+    op: 'ingest', topic_slug: validateTopicSlug(b.topic_slug),
+    question: validateQuestion(b.question || '归母净利润、每股收益、目标价和主要风险'),
+    report_date: b.report_date, title: b.title || undefined, company: b.company,
+    broker: b.broker, kind: b.kind, ...input
+  });
+  invalidateResearch();
+  const result_id = await storage.saveResult({...result, created_at: new Date().toISOString()});
+  ctx.body = {result_id, document_id: result.document_id, duplicate: result.duplicate,
+    audit_failed: result.audit_report.failed};
+}
+
+router.get('/api/research/:topic', async ctx => {
+  ctx.body = await runWorker({op: 'research', topic_slug: ctx.params.topic, asof: ctx.query.asof});
+});
+router.get('/api/research/:topic/source/:id', async ctx => {
+  ctx.body = await runWorker({op: 'source', topic_slug: ctx.params.topic,
+    id: ctx.params.id, asof: ctx.query.asof});
+});
+router.post('/api/research/:topic/rules', async ctx => {
+  ctx.body = await runWorker({...ctx.request.body, operator: ctx.request.body.op, op: 'rule', topic_slug: ctx.params.topic});
+});
+router.post('/api/example', async ctx => {
+  budget(ctx);
+  const topic_slug = 'case-moutai';
+  const example = require('./examples/moutai.json');
+  for (const item of example) {
+    const result = await runWorker({...item, op: 'ingest', topic_slug, company: '贵州茅台',
+      question: '每股收益与归母净利润'});
+    if (result.audit_report.failed) ctx.throw(422, '案例证据检查异常');
+  }
+  ctx.body = {topic_slug};
+});
 
 // Validate question string (non-empty, max 500 chars). Returns trimmed question or throws.
 function validateQuestion(questionRaw) {
-  const question = (questionRaw || '').trim();
+  const question = typeof questionRaw === 'string' ? questionRaw.trim() : '';
   if (!question) {
     const err = new Error('Question is required');
     err.status = 400;
@@ -419,7 +423,7 @@ function validateQuestion(questionRaw) {
 
 // Validate topic_slug (alphanumeric, hyphens, underscores). Returns default if empty.
 function validateTopicSlug(topicSlugRaw) {
-  const topicSlug = (topicSlugRaw || '').trim() || 'broker-research';
+  const topicSlug = typeof topicSlugRaw === 'string' ? topicSlugRaw.trim() || 'broker-research' : 'broker-research';
   if (!SLUG_RE.test(topicSlug)) {
     const err = new Error('Invalid topic_slug: only letters, numbers, hyphens, and underscores are allowed');
     err.status = 400;
@@ -432,44 +436,24 @@ function validateTopicSlug(topicSlugRaw) {
 // Routes
 // ---------------------------------------------------------------------------
 
-router.get('/', async (ctx) => {
-  try {
-    // Primary landing = cross-broker compare dashboard (10 decision-grade artifacts)
-    // The morning brief (landing.html) remains accessible via the "晨会" nav link.
-    ctx.redirect('/compare.html');
-  } catch (err) {
-    ctx.status = 500;
-    ctx.type = 'application/json';
-    ctx.body = { error: 'Internal Server Error' };
-    console.error('[/] error:', err);
-  }
+router.get('/', ctx => ctx.redirect('/research.html'));
+router.get('/api/health', ctx => {
+  ctx.body = {status: 'ok', pdf: pdfReady, timestamp: new Date().toISOString()};
 });
 
-router.get('/api/health', async (ctx) => {
-  try {
-    ctx.body = { status: 'ok', timestamp: new Date().toISOString() };
-  } catch (err) {
-    ctx.status = 500;
-    ctx.type = 'application/json';
-    ctx.body = { error: 'Internal Server Error' };
-    console.error('[health] error:', err);
-  }
-});
-
-// --- GET /api/status — LLM mode + available topics (for the LLM badge) ------
 router.get('/api/status', async (ctx) => {
   try {
     const rawKey = (process.env.LLM_API_KEY || '').trim();
     // Treat placeholder values as "not configured"
     const PLACEHOLDERS = new Set(['', 'PASTE_YOUR_KEY_HERE', 'YOUR_KEY_HERE', 'TODO', 'xxx']);
     const hasKey = !!rawKey && !PLACEHOLDERS.has(rawKey);
-    const llm_mode = hasKey ? 'live' : 'mock';
+    const llm_mode = hasKey ? 'live' : 'local';
     const model = hasKey
       ? (process.env.LLM_MODEL || 'z-ai/glm-5.2')
-      : 'mock';
+      : 'local';
     const topics = await listTopics();
     ctx.type = 'application/json';
-    ctx.body = { llm_mode, model, topics };
+    ctx.body = { llm_mode, model, topics, pdf: pdfReady };
   } catch (err) {
     ctx.status = 500;
     ctx.type = 'application/json';
@@ -633,7 +617,7 @@ router.get('/api/wiki/stats', async (ctx) => {
     try {
       const entries = await fs.promises.readdir(topicsRoot, { withFileTypes: true });
       topicDirs = entries
-        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+        .filter((e) => e.isDirectory() && /^[a-zA-Z0-9]/.test(e.name))
         .map((e) => e.name)
         .filter((name) => !topicFilter || name === topicFilter)
         .sort();
@@ -648,7 +632,6 @@ router.get('/api/wiki/stats', async (ctx) => {
 
     for (const topicName of topicDirs) {
       const conceptsDir = path.join(topicsRoot, topicName, 'wiki', 'concepts');
-      const papersDir = path.join(topicsRoot, topicName, 'raw', 'papers');
 
       // Count compiled wiki concept articles (*.md only).
       try {
@@ -665,20 +648,23 @@ router.get('/api/wiki/stats', async (ctx) => {
         // concepts dir missing for this topic — skip.
       }
 
-      // Count ingested raw papers (*.md only — PDFs are the binary source, not
-      // a wiki article, so we follow the spec which says scan *.md).
-      try {
-        const files = await fs.promises.readdir(papersDir, { withFileTypes: true });
-        for (const f of files) {
-          if (!f.isFile() || !f.name.endsWith('.md')) continue;
-          rawCount++;
-          try {
-            const st = await fs.promises.stat(path.join(papersDir, f.name));
-            if (st.mtimeMs > lastUpdatedMs) lastUpdatedMs = st.mtimeMs;
-          } catch (e) { /* ignore stat failure on individual file */ }
+      for (const category of ['papers', 'notes', 'articles', 'filings']) {
+        const papersDir = path.join(topicsRoot, topicName, 'raw', category);
+        // Count ingested raw papers (*.md only — PDFs are the binary source, not
+        // a wiki article, so we follow the spec which says scan *.md).
+        try {
+          const files = await fs.promises.readdir(papersDir, { withFileTypes: true });
+          for (const f of files) {
+            if (!f.isFile() || !f.name.endsWith('.md')) continue;
+            rawCount++;
+            try {
+              const st = await fs.promises.stat(path.join(papersDir, f.name));
+              if (st.mtimeMs > lastUpdatedMs) lastUpdatedMs = st.mtimeMs;
+            } catch (e) { /* ignore stat failure on individual file */ }
+          }
+        } catch (err) {
+          // Source category does not exist.
         }
-      } catch (err) {
-        // papers dir missing for this topic — skip.
       }
     }
 
@@ -711,7 +697,7 @@ router.get('/api/raw/:topicSlug/:filename', async (ctx) => {
 
     // Validate topic slug against the coverage ticker regex (allows dots,
     // underscores, hyphens, alphanumerics; max 32 chars).
-    if (!COVERAGE_TICKER_RE.test(topicSlug)) {
+    if (!SLUG_RE.test(topicSlug)) {
       ctx.status = 400;
       ctx.type = 'application/json';
       ctx.body = { error: 'Invalid topicSlug' };
@@ -789,7 +775,7 @@ router.get('/api/wiki/:topic_slug', async (ctx) => {
     const output = await new Promise((resolve, reject) => {
       const env = buildPythonEnv();
       execFile(
-        'python',
+        PYTHON,
         [GET_WIKI_SCRIPT, topicSlug],
         { cwd: PROJECT_ROOT, env, timeout: WIKI_SCRIPT_TIMEOUT_MS, maxBuffer: 5 * 1024 * 1024 },
         (err, stdout, stderr) => {
@@ -822,283 +808,32 @@ router.get('/api/wiki/:topic_slug', async (ctx) => {
   }
 });
 
-router.post('/api/upload', upload.single('pdf'), async (ctx) => {
-  try {
-    const ip = ctx.ip;
-
-    // Validate file presence BEFORE consuming a rate-limit slot
-    const file = ctx.file;
-    if (!file) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'No PDF file uploaded (multipart field name must be "pdf")' };
-      return;
-    }
-
-    const question = (ctx.request.body && ctx.request.body.question) || '';
-    if (!question.trim()) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'Question is required' };
-      return;
-    }
-
-    const topicSlug =
-      (ctx.request.body && ctx.request.body.topic_slug) || 'broker-research';
-
-    // Security: validate topic_slug to prevent path traversal in the Python
-    // pipeline (run_pipeline.py builds paths like project_root/topics/<topic_slug>).
-    // Only alphanumeric, hyphens, and underscores are allowed.
-    if (!SLUG_RE.test(topicSlug)) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'Invalid topic_slug: only letters, numbers, hyphens, and underscores are allowed' };
-      return;
-    }
-
-    // Security: verify the uploaded file is actually a PDF by checking magic bytes.
-    // Multer's fileFilter only checks the extension, which can be spoofed.
-    const PDF_MAGIC = Buffer.from('%PDF', 'ascii');
-    if (!file.buffer || file.buffer.length < 4 || !file.buffer.slice(0, 4).equals(PDF_MAGIC)) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'File is not a valid PDF (missing %PDF magic bytes)' };
-      return;
-    }
-
-    // Rate limit: 10 uploads/hour per IP
-    if (!canUpload(ip)) {
-      ctx.status = 429;
-      ctx.type = 'application/json';
-      ctx.body = {
-        error: 'Rate limit exceeded: max 10 uploads per hour. Please try again later.',
-      };
-      return;
-    }
-    ctx.set('X-RateLimit-Remaining', String(remaining(ip)));
-
-    // Save PDF to disk
-    const { filepath } = await storage.savePdf(file.originalname, file.buffer);
-
-    // Call Python pipeline: python run_pipeline.py <pdfPath> <question> <topicSlug>
-    // Explicitly forward LLM env vars so the subprocess can reach GLM-4-Flash.
-    const pipelineOutput = await new Promise((resolve, reject) => {
-      const args = [PYTHON_SCRIPT, filepath, question, topicSlug];
-      const env = buildPythonEnv();
-      execFile(
-        'python',
-        args,
-        { cwd: PROJECT_ROOT, env, timeout: PIPELINE_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 },
-        (err, stdout, stderr) => {
-          if (err) {
-            if (stderr) {
-              console.error('[pipeline] stderr:', stderr.toString().slice(0, 2000));
-            }
-            if (err.killed) {
-              return reject(
-                new Error(`Pipeline timed out after ${PIPELINE_TIMEOUT_MS / 1000}s`)
-              );
-            }
-            if (err.code === 'ENOENT') {
-              return reject(
-                new Error('Python executable not found. Ensure "python" is on PATH.')
-              );
-            }
-            return reject(new Error(`Pipeline failed: ${err.message}`));
-          }
-          let parsed;
-          try {
-            parsed = JSON.parse(stdout.toString());
-          } catch (e) {
-            console.error(
-              '[pipeline] non-JSON stdout (first 500 chars):',
-              stdout.toString().slice(0, 500)
-            );
-            return reject(new Error('Pipeline did not return valid JSON'));
-          }
-          resolve(parsed);
-        }
-      );
-    });
-
-    // Persist the result envelope
-    // Multer decodes multipart filenames as Latin-1; re-decode as UTF-8 for CJK
-    const pdfName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    const resultId = await storage.saveResult({
-      markdown: pipelineOutput.markdown,
-      audit_report: pipelineOutput.audit_report,
-      citations: pipelineOutput.citations || [],
-      processing_steps: pipelineOutput.processing_steps || [],
-      wiki_path: pipelineOutput.wiki_path,
-      llm_mode: pipelineOutput.llm_mode,
-      question,
-      pdf_name: pdfName,
-      created_at: new Date().toISOString(),
-    });
-
-    ctx.type = 'application/json';
-    ctx.body = { result_id: resultId };
-  } catch (err) {
-    ctx.status = err.status || 500;
-    ctx.type = 'application/json';
-    // For 5xx errors, return a generic message to avoid leaking implementation
-    // details (e.g. Python traceback fragments, file paths). 4xx errors are
-    // typically user-facing (validation, rate limit) and safe to expose.
-    if (ctx.status >= 500) {
-      ctx.body = { error: 'Upload processing failed' };
-    } else {
-      ctx.body = { error: err.message || 'Upload processing failed' };
-    }
-    console.error('[upload] error:', err);
-  }
+router.post('/api/upload', upload.single('pdf'), async ctx => {
+  const file = ctx.file;
+  if (!file || file.buffer.subarray(0, 4).toString() !== '%PDF') ctx.throw(400, '请提供 PDF 文件');
+  if (!pdfReady) ctx.throw(422, '未安装 pdftotext，请安装 Poppler 或改用文本');
+  budget(ctx);
+  await ingest(ctx, {pdf: file.buffer.toString('base64'),
+    title: ctx.request.body.title || Buffer.from(file.originalname, 'latin1').toString('utf8')});
 });
 
-// --- POST /api/query — ask a question against the accumulated wiki ----------
-// Accepts JSON: { question: string, topic_slug?: string }
-// Returns: { markdown, query_answer, citations, llm_mode, articles_used, error }
-//
-// This is SEPARATE from /api/upload. Upload ingests ONE PDF into the wiki.
-// Query synthesizes across ALL accumulated wiki articles to answer a question.
-// Anti-hallucination is enforced by query_pipeline.py: every citation points
-// to a real wiki article, and the LLM is grounded strictly in article bodies.
-router.post('/api/query', async (ctx) => {
-  try {
-    const ip = ctx.ip;
-
-    // Rate limit: reuse the upload bucket (same IP-based sliding window).
-    // Query is cheaper than upload, but applying the same cap keeps abuse
-    // simple to reason about.
-    if (!canUpload(ip)) {
-      ctx.status = 429;
-      ctx.type = 'application/json';
-      ctx.body = {
-        error: 'Rate limit exceeded: max 10 requests per hour. Please try again later.',
-      };
-      return;
-    }
-    ctx.set('X-RateLimit-Remaining', String(remaining(ip)));
-
-    // --- Validate body ---
-    const body = ctx.request.body || {};
-    const question = typeof body.question === 'string' ? body.question : '';
-    if (!question.trim()) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'Question is required' };
-      return;
-    }
-    if (question.length > MAX_QUESTION_CHARS) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = { error: `Question too long (max ${MAX_QUESTION_CHARS} chars)` };
-      return;
-    }
-
-    // --- Validate / default topic_slug ---
-    let topicSlug = typeof body.topic_slug === 'string' ? body.topic_slug.trim() : '';
-    if (!topicSlug) {
-      const topics = await listTopics();
-      if (topics.length === 0) {
-        ctx.status = 400;
-        ctx.type = 'application/json';
-        ctx.body = { error: 'No topics available. Please upload a document first.' };
-        return;
-      }
-      topicSlug = topics[0];
-    }
-    if (!SLUG_RE.test(topicSlug)) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = {
-        error: 'Invalid topic_slug: only letters, numbers, hyphens, and underscores are allowed',
-      };
-      return;
-    }
-
-    // Cheap 404 before spawning Python: verify topic dir exists.
-    const topicDir = path.join(PROJECT_ROOT, 'topics', topicSlug);
-    try {
-      await fs.promises.access(topicDir, fs.constants.R_OK);
-    } catch (err) {
-      ctx.status = 404;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'Topic not found' };
-      return;
-    }
-
-    // FIX (DEFECT 4): Prune stale query cache entries before invoking Python.
-    // Any cache file older than CACHE_TTL_MS is deleted so Python sees a miss
-    // and re-runs the LLM, instead of returning stale/mock-mode garbage.
-    await pruneStaleQueryCache();
-
-    // --- Call Python: python query_pipeline.py <question> <topic_slug> ---
-    const pipelineOutput = await new Promise((resolve, reject) => {
-      const args = [QUERY_SCRIPT, question, topicSlug];
-      const env = buildPythonEnv();
-      execFile(
-        'python',
-        args,
-        { cwd: PROJECT_ROOT, env, timeout: QUERY_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 },
-        (err, stdout, stderr) => {
-          if (err) {
-            if (stderr) {
-              console.error('[query] stderr:', stderr.toString().slice(0, 2000));
-            }
-            if (err.killed) {
-              return reject(new Error(`Query timed out after ${QUERY_TIMEOUT_MS / 1000}s`));
-            }
-            if (err.code === 'ENOENT') {
-              return reject(new Error('Python executable not found. Ensure "python" is on PATH.'));
-            }
-            return reject(new Error(`Query failed: ${err.message}`));
-          }
-          let parsed;
-          try {
-            parsed = JSON.parse(stdout.toString());
-          } catch (e) {
-            console.error(
-              '[query] non-JSON stdout (first 500 chars):',
-              stdout.toString().slice(0, 500)
-            );
-            return reject(new Error('Query did not return valid JSON'));
-          }
-          resolve(parsed);
-        }
-      );
-    });
-
-    ctx.type = 'application/json';
-    ctx.body = {
-      markdown: pipelineOutput.markdown,
-      query_answer: pipelineOutput.query_answer,
-      citations: Array.isArray(pipelineOutput.citations) ? pipelineOutput.citations : [],
-      llm_mode: pipelineOutput.llm_mode || '',
-      articles_used: Array.isArray(pipelineOutput.articles_used) ? pipelineOutput.articles_used : [],
-      error: pipelineOutput.error || null,
-    };
-  } catch (err) {
-    ctx.status = err.status || 500;
-    ctx.type = 'application/json';
-    // For 5xx errors, return a generic message to avoid leaking implementation
-    // details (Python traceback fragments, file paths). 4xx errors are
-    // typically user-facing (validation, rate limit) and safe to expose.
-    if (ctx.status >= 500) {
-      ctx.body = { error: 'Query processing failed' };
-    } else {
-      ctx.body = { error: err.message || 'Query processing failed' };
-    }
-    console.error('[query] error:', err);
-  }
+router.post('/api/query', async ctx => {
+  const b = ctx.request.body || {};
+  const question = validateQuestion(b.question);
+  const topic = b.topic_slug || (await listTopics())[0];
+  if (!topic) ctx.throw(400, '请先导入材料');
+  if (!SLUG_RE.test(topic)) ctx.throw(400, '无效主题');
+  if (!fs.existsSync(path.join(PROJECT_ROOT, 'topics', topic))) ctx.throw(404, '找不到主题');
+  ctx.body = await runWorker({op: 'query', topic_slug: topic, question,
+    rerank: b.rerank === true, asof: b.asof});
 });
 
-// --- POST /api/ingest-url — fetch URL content, extract text, compile --------
 router.post('/api/ingest-url', async (ctx) => {
   try {
     const ip = ctx.ip;
     const body = ctx.request.body || {};
     const url = (body.url || '').trim();
-    const question = validateQuestion(body.question);
-    const topicSlug = validateTopicSlug(body.topic_slug);
+    validateTopicSlug(body.topic_slug);
 
     // Validate URL presence and length
     if (!url) {
@@ -1134,56 +869,7 @@ router.post('/api/ingest-url', async (ctx) => {
     }
     ctx.set('X-RateLimit-Remaining', String(remaining(ip)));
 
-    // Fetch URL content with timeout
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), URL_FETCH_TIMEOUT_MS);
-    let response;
-    try {
-      response = await fetch(url, {
-        signal: controller.signal,
-        redirect: 'follow',
-        headers: { 'User-Agent': 'ICM-Marcus/1.0 (Knowledge Compiler)' },
-      });
-    } catch (fetchErr) {
-      if (fetchErr.name === 'AbortError') {
-        ctx.status = 504;
-        ctx.type = 'application/json';
-        ctx.body = { error: `URL fetch timed out after ${URL_FETCH_TIMEOUT_MS / 1000}s` };
-        return;
-      }
-      ctx.status = 502;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'Failed to fetch URL: ' + (fetchErr.message || 'unknown error') };
-      return;
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    if (!response.ok) {
-      ctx.status = 502;
-      ctx.type = 'application/json';
-      ctx.body = { error: `URL returned HTTP ${response.status}` };
-      return;
-    }
-
-    // Check content length (header-based early reject)
-    const contentLengthHeader = parseInt(response.headers.get('content-length') || '0', 10);
-    if (contentLengthHeader > MAX_URL_CONTENT_BYTES) {
-      ctx.status = 413;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'URL content exceeds 10MB limit' };
-      return;
-    }
-
-    // Read body and enforce size limit on actual content
-    const responseText = await response.text();
-    if (Buffer.byteLength(responseText, 'utf-8') > MAX_URL_CONTENT_BYTES) {
-      ctx.status = 413;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'URL content exceeds 10MB limit' };
-      return;
-    }
-
+    const responseText = await fetchArticle(urlCheck);
     // Extract title and text from HTML
     const pageTitle = extractHtmlTitle(responseText);
     const textContent = htmlToText(responseText);
@@ -1195,147 +881,21 @@ router.post('/api/ingest-url', async (ctx) => {
       return;
     }
 
-    // Save as raw/articles/<slug>.md with frontmatter
-    const titleForSlug = pageTitle || urlCheck.parsed.hostname || 'url-ingest';
-    const filename = makeRawFilename(titleForSlug);
-    const today = new Date().toISOString().slice(0, 10);
-    const safeTitle = (pageTitle || titleForSlug).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const safeUrl = url.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const frontmatter = [
-      '---',
-      `title: "${safeTitle}"`,
-      `source: "${safeUrl}"`,
-      'type: articles',
-      `ingested: ${today}`,
-      'tags: [url, ingest]',
-      'origin: url_fetch',
-      `summary: "Ingested from ${safeUrl}"`,
-      '---',
-    ].join('\n');
-
-    const filepath = await saveRawSource(topicSlug, 'articles', filename, frontmatter, textContent);
-
-    // Call Python pipeline with the saved .md file path
-    const pipelineOutput = await runPipeline(filepath, question, topicSlug);
-
-    // Persist the result envelope (same shape as /api/upload)
-    const resultId = await storage.saveResult({
-      markdown: pipelineOutput.markdown,
-      audit_report: pipelineOutput.audit_report,
-      citations: pipelineOutput.citations || [],
-      processing_steps: pipelineOutput.processing_steps || [],
-      wiki_path: pipelineOutput.wiki_path,
-      llm_mode: pipelineOutput.llm_mode,
-      question,
-      pdf_name: pageTitle || urlCheck.parsed.hostname,
-      created_at: new Date().toISOString(),
-    });
-
-    ctx.type = 'application/json';
-    ctx.body = { result_id: resultId };
+    await ingest(ctx, {title: body.title || pageTitle || urlCheck.parsed.hostname,
+      source: url, text: textContent});
   } catch (err) {
-    ctx.status = err.status || 500;
-    ctx.type = 'application/json';
-    if (ctx.status >= 500) {
-      ctx.body = { error: 'URL ingest processing failed' };
-    } else {
-      ctx.body = { error: err.message || 'URL ingest processing failed' };
-    }
-    console.error('[ingest-url] error:', err);
+    ctx.status = err.status || 502;
+    ctx.body = {error: ctx.status < 500 ? err.message : '无法读取网页。请使用直接链接或粘贴正文'};
   }
 });
 
-// --- POST /api/ingest-text — save user-provided text, compile ---------------
-router.post('/api/ingest-text', async (ctx) => {
-  try {
-    const ip = ctx.ip;
-    const body = ctx.request.body || {};
-    const text = body.text || '';
-    const question = validateQuestion(body.question);
-    const topicSlug = validateTopicSlug(body.topic_slug);
-
-    // Validate text content
-    if (!text.trim()) {
-      ctx.status = 400;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'Text content is required' };
-      return;
-    }
-    if (Buffer.byteLength(text, 'utf-8') > MAX_TEXT_BYTES) {
-      ctx.status = 413;
-      ctx.type = 'application/json';
-      ctx.body = { error: 'Text content exceeds 100KB limit' };
-      return;
-    }
-
-    // Validate or derive title
-    let title = (body.title || '').trim();
-    if (!title) {
-      // Derive from first non-empty line
-      const firstLine = text.split('\n').find((l) => l.trim().length > 0);
-      title = (firstLine || 'Text Ingest').slice(0, MAX_TITLE_LENGTH).trim();
-    }
-    if (title.length > MAX_TITLE_LENGTH) {
-      title = title.slice(0, MAX_TITLE_LENGTH);
-    }
-
-    // Rate limit: reuse the same per-IP budget as /api/upload
-    if (!canUpload(ip)) {
-      ctx.status = 429;
-      ctx.type = 'application/json';
-      ctx.body = {
-        error: 'Rate limit exceeded: max 10 uploads per hour. Please try again later.',
-      };
-      return;
-    }
-    ctx.set('X-RateLimit-Remaining', String(remaining(ip)));
-
-    // Save as raw/notes/<slug>.md with frontmatter
-    const filename = makeRawFilename(title);
-    const today = new Date().toISOString().slice(0, 10);
-    const safeTitle = title.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const frontmatter = [
-      '---',
-      `title: "${safeTitle}"`,
-      'source: "TEXT_INPUT"',
-      'type: notes',
-      `ingested: ${today}`,
-      'tags: [text, ingest]',
-      'origin: text_input',
-      `summary: "User-provided text: ${safeTitle}"`,
-      '---',
-    ].join('\n');
-
-    const filepath = await saveRawSource(topicSlug, 'notes', filename, frontmatter, text);
-
-    // Call Python pipeline with the saved .md file path
-    const pipelineOutput = await runPipeline(filepath, question, topicSlug);
-
-    // Persist the result envelope (same shape as /api/upload)
-    const resultId = await storage.saveResult({
-      markdown: pipelineOutput.markdown,
-      audit_report: pipelineOutput.audit_report,
-      citations: pipelineOutput.citations || [],
-      processing_steps: pipelineOutput.processing_steps || [],
-      wiki_path: pipelineOutput.wiki_path,
-      llm_mode: pipelineOutput.llm_mode,
-      question,
-      pdf_name: title,
-      created_at: new Date().toISOString(),
-    });
-
-    ctx.type = 'application/json';
-    ctx.body = { result_id: resultId };
-  } catch (err) {
-    ctx.status = err.status || 500;
-    ctx.type = 'application/json';
-    if (ctx.status >= 500) {
-      ctx.body = { error: 'Text ingest processing failed' };
-    } else {
-      ctx.body = { error: err.message || 'Text ingest processing failed' };
-    }
-    console.error('[ingest-text] error:', err);
-  }
+router.post('/api/ingest-text', async ctx => {
+  const {text, source} = ctx.request.body || {};
+  if (typeof text !== 'string' || !text.trim()) ctx.throw(400, '请输入正文');
+  if (Buffer.byteLength(text) > MAX_TEXT_BYTES) ctx.throw(413, '文本超过 100 KB');
+  if (source && !/^https?:\/\//i.test(source)) ctx.throw(400, '来源地址应为 HTTP 或 HTTPS');
+  budget(ctx);
+  await ingest(ctx, {text, source: source || undefined});
 });
 
 // --- POST /api/compile-all — recompile all raw sources in a topic ----------
@@ -1376,19 +936,9 @@ router.post('/api/compile-all', async (ctx) => {
     const errors = [];
 
     for (const rawFile of rawFiles) {
-      // Find the .pdf sibling for G1/G2 gates
-      const pdfPath = rawFile.path.replace(/\.md$/, '.pdf');
-      let sourcePath = pdfPath;
       try {
-        await fs.promises.access(pdfPath, fs.constants.R_OK);
-      } catch {
-        // No PDF sibling — use the .md file itself (G1/G2 will skip gracefully)
-        sourcePath = rawFile.path;
-      }
-
-      try {
-        const result = await runPipeline(sourcePath, '', topicSlug);
-        if (result && !result.error) {
+        const result = await runWorker({op: 'rebuild', name: rawFile.name, topic_slug: topicSlug});
+        if (result && !result.error && !result.audit_report.failed) {
           successCount++;
         } else {
           errors.push({
@@ -1538,7 +1088,7 @@ router.get('/api/compare/:ticker', async (ctx) => {
     const output = await new Promise((resolve, reject) => {
       const env = buildPythonEnv();
       execFile(
-        'python',
+        PYTHON,
         [COMPARE_API_SCRIPT, ticker],
         { cwd: PROJECT_ROOT, env, timeout: COMPARE_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024 },
         (err, stdout, stderr) => {
@@ -1564,12 +1114,13 @@ router.get('/api/compare/:ticker', async (ctx) => {
       );
     });
     ctx.type = 'application/json';
+    if (!output.ok) ctx.status = 422;
     ctx.body = output;
   } catch (err) {
     ctx.status = 500;
     ctx.type = 'application/json';
     // Preserve compare_api.py's structured error envelope if present
-    const msg = (err && err.message) || 'Compare pipeline failed';
+    const msg = '比较失败，请确认已导入至少两家机构的研报';
     ctx.body = { ok: false, error: msg };
     console.error('[compare] error:', msg);
   }
@@ -1647,6 +1198,7 @@ async function readCoverageFile() {
 
 async function writeCoverageFile(names) {
   await fs.promises.mkdir(path.dirname(COVERAGE_FILE), { recursive: true });
+  invalidateResearch();
   const data = { version: 1, covered_names: names };
   await fs.promises.writeFile(
     COVERAGE_FILE,
@@ -1675,7 +1227,7 @@ async function readEnrichedCoverage() {
     // Call enrich_coverage directly via python -c so we get the enriched
     // watchlist (dynamic broker lists, staleness, health scores).
     execFile(
-      'python',
+      PYTHON,
       ['-c', 'from src.coverage.registry import enrich_coverage; import json; print(json.dumps(enrich_coverage("."), ensure_ascii=False))'],
       { cwd: PROJECT_ROOT, env: buildPythonEnv(), timeout: 15000, maxBuffer: 5 * 1024 * 1024 },
       (err, stdout, stderr) => {
@@ -1828,7 +1380,7 @@ async function runBriefPython(dateArg) {
     const args = [BRIEF_SCRIPT, '--date', dateArg];
     const env = buildPythonEnv();
     execFile(
-      'python',
+      PYTHON,
       args,
       { cwd: PROJECT_ROOT, env, timeout: BRIEF_TIMEOUT_MS, maxBuffer: 5 * 1024 * 1024 },
       (err, stdout, stderr) => {
@@ -1932,7 +1484,7 @@ router.get('/api/ticker-brief/:ticker', async (ctx) => {
     const output = await new Promise((resolve, reject) => {
       const env = buildPythonEnv();
       execFile(
-        'python',
+        PYTHON,
         [TICKER_BRIEF_SCRIPT, ticker, '--project-root', '.', '--format', 'json'],
         { cwd: PROJECT_ROOT, env, timeout: TICKER_BRIEF_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 },
         (err, stdout, stderr) => {
@@ -2012,7 +1564,7 @@ router.get('/api/consensus/:ticker', async (ctx) => {
       // JSON.stringify is safe against injection.
       const pyCode = 'from src.consensus.engine import compute_consensus; import json; print(json.dumps(compute_consensus(".", ' + JSON.stringify(ticker) + '), ensure_ascii=False, indent=2))';
       execFile(
-        'python',
+        PYTHON,
         ['-c', pyCode],
         { cwd: PROJECT_ROOT, env, timeout: CONSENSUS_TIMEOUT_MS, maxBuffer: 5 * 1024 * 1024 },
         (err, stdout, stderr) => {
@@ -2072,7 +1624,7 @@ router.get('/api/metrics/:ticker', async (ctx) => {
       // Call compute_metrics directly via python -c.
       const pyCode = 'from src.consensus.engine import compute_metrics; import json; print(json.dumps(compute_metrics(".", ' + JSON.stringify(ticker) + '), ensure_ascii=False, indent=2))';
       execFile(
-        'python',
+        PYTHON,
         ['-c', pyCode],
         { cwd: PROJECT_ROOT, env, timeout: CONSENSUS_TIMEOUT_MS, maxBuffer: 5 * 1024 * 1024 },
         (err, stdout, stderr) => {
@@ -2117,6 +1669,10 @@ function csvResponse(ctx, csv, filename) {
   ctx.set('Content-Type', 'text/csv; charset=utf-8');
   ctx.set('Content-Disposition', `attachment; filename="${filename}"`);
   ctx.set('X-Content-Type-Options', 'nosniff');
+  if (ctx.path.startsWith('/api/')) {
+    ctx.set('Cache-Control', 'no-store');
+    if (ctx.method !== 'GET' && ctx.get('sec-fetch-site') === 'cross-site') ctx.throw(403);
+  }
   ctx.body = body;
 }
 
@@ -2124,7 +1680,7 @@ async function gatherEntitiesForTopic(topicSlug) {
   // Reuse the get_wiki.py pipeline to obtain articles, then flatten them.
   return new Promise((resolve) => {
     execFile(
-      'python',
+      PYTHON,
       [GET_WIKI_SCRIPT, topicSlug],
       { cwd: PROJECT_ROOT, env: buildPythonEnv(), timeout: WIKI_SCRIPT_TIMEOUT_MS, maxBuffer: 5 * 1024 * 1024 },
       (err, stdout, stderr) => {
@@ -2235,7 +1791,7 @@ router.get('/api/compliance/egress-policy', async (ctx) => {
 router.get('/api/audit/log', async (ctx) => {
   try {
     const path = require('path');
-    const auditLogPath = path.resolve('logs/compliance_audit.jsonl');
+    const auditLogPath = path.join(PROJECT_ROOT, 'logs/compliance_audit.jsonl');
     const verdict = ctx.query.verdict;
     const source = ctx.query.source;
 
@@ -2287,12 +1843,12 @@ app.use(serve(PUBLIC_DIR));
 storage
   .ensureDirs()
   .then(() => {
-    app.listen(PORT, () => {
+    app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
       const hasKey = !!(process.env.LLM_API_KEY && process.env.LLM_API_KEY.trim());
       console.log(`[icm-marcus] server listening on http://localhost:${PORT}`);
       console.log(`[icm-marcus] project root: ${PROJECT_ROOT}`);
       console.log(`[icm-marcus] public dir:   ${PUBLIC_DIR}`);
-      console.log(`[icm-marcus] LLM mode:     ${hasKey ? 'live' : 'mock'}`);
+      console.log(`[icm-marcus] LLM mode:     ${hasKey ? 'configured' : 'local'}`);
     });
   })
   .catch((err) => {

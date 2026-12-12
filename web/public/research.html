@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Marcus · 公司研究</title>
+    <link rel="stylesheet" href="research.css" />
+    <script defer src="research.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="logo" href="/"><i>Μ</i> Marcus</a>
+        <strong>公司研究</strong><a href="/landing.html">晨会</a><a href="/wiki">知识库</a>
+        <button class="primary" id="add">＋ 导入材料</button>
+      </nav>
+    </header>
+    <main>
+      <div id="notice" role="status" hidden></div>
+      <section id="empty" hidden>
+        <div>
+          <small>COMPANY RESEARCH &nbsp; / &nbsp; 01</small>
+          <h1>预期兑现了吗？</h1>
+          <p>将券商预测与公司披露放到同一条时间线上，拆解盈利偏差，留下下一次要验证的判断。</p>
+          <button class="primary" id="start">导入第一份材料</button>
+        </div>
+        <article>
+          <small>历史复盘 &nbsp; / &nbsp; 600519</small>
+          <h2>贵州茅台 · 从预测到年报</h2>
+          <p>
+            三家券商，五份研报，两份年报。回到披露前，再观察哪些判断落空。案例使用人工摘编数据，独立保存。
+          </p>
+          <button id="example">载入历史案例 ↗</button>
+        </article>
+      </section>
+      <div id="desk" hidden>
+        <section class="control">
+          <select id="topic" aria-label="研究主题"></select>
+          <label>截至 <input type="date" id="asof" /></label>
+          <button id="today">今天</button>
+          <button id="demo">历史案例</button><button id="save">导出研究备忘录 ↓</button>
+        </section>
+        <section class="headline">
+          <div>
+            <small id="meta"></small>
+            <h1 id="company"></h1>
+          </div>
+          <p id="scope"></p>
+        </section>
+        <div id="warnings"></div>
+        <nav id="tabs">
+          <button data-tab="summary">研究摘要</button><button data-tab="numbers">预期与兑现</button>
+          <button data-tab="model">估值推演</button><button data-tab="thesis">论点跟踪</button
+          ><button data-tab="sources">证据库</button>
+        </nav>
+        <div id="view"></div>
+        <section class="ask">
+          <small>研究问答 &nbsp; / &nbsp; 预期差、修订、利润拆解与原文检索</small>
+          <form id="ask">
+            <input
+              name="question"
+              placeholder="例如，2025 年归母净利润的预期差是多少？哪家下调了预测？"
+              required
+              maxlength="500"
+            />
+            <button class="primary">运行分析</button>
+          </form>
+          <label id="opt" hidden
+            ><input type="checkbox" id="rerank" />
+            允许向配置的模型发送本次问题与候选片段，仅用于排序</label
+          >
+          <div id="answer" aria-live="polite"></div>
+        </section>
+      </div>
+      <footer>
+        ICM MARCUS &nbsp; / &nbsp; 本地研究工具 &nbsp; · &nbsp;
+        样本仅限已导入材料。来源类型与发布日期由录入者确认。
+      </footer>
+    </main>
+    <dialog id="upload">
+      <div class="row">
+        <h2>导入研究材料</h2>
+        <button data-close>关闭</button>
+      </div>
+      <form id="import">
+        <div class="pair">
+          <label
+            >股票代码<input name="ticker" required pattern="[0-9]{6}" placeholder="六位代码"
+          /></label>
+          <label>公司简称<input name="company" required maxlength="50" /></label>
+          <label
+            >材料类型<select name="kind">
+              <option value="broker">券商研报</option>
+              <option value="filing">公司披露（实际值）</option>
+              <option value="note">调研笔记（仅作证据）</option>
+            </select></label
+          >
+          <label>发布日期<input type="date" name="report_date" required /></label>
+        </div>
+        <label id="broker">机构全称<input name="broker" required maxlength="60" /></label>
+        <label>材料标题<input name="title" required maxlength="150" /></label>
+        <label
+          >输入方式<select name="mode">
+            <option value="text">粘贴文本</option>
+            <option value="pdf">上传 PDF</option>
+            <option value="url">网页正文</option>
+          </select></label
+        >
+        <label id="plain"
+          >正文<textarea
+            rows="5"
+            name="text"
+            placeholder="预计 2026 年归母净利润 12 亿元。2026E EPS 1.50 元。风险提示：原料涨价。"
+          ></textarea>
+        </label>
+        <label id="pdf" hidden
+          >PDF（文字版，最大 10 MB）<input name="pdf" type="file" accept=".pdf"
+        /></label>
+        <label id="url">原始链接（选填）<input type="url" name="source" placeholder="https://" /></label>
+        <p>
+          每句写明财年和单位，预测需带“预计”或 E。年报用“2025 年归母净利润 10 亿元”。录入后请复核原文。
+        </p>
+        <output></output><button class="primary">保存并更新研究</button>
+      </form>
+    </dialog>
+    <dialog id="source">
+      <div class="row">
+        <h2>核对来源</h2>
+        <button data-close>关闭</button>
+      </div>
+      <div id="original"></div>
+    </dialog>
+  </body>
+</html>
