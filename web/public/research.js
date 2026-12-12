@@ -54,6 +54,7 @@ async function init(slug, asof) {
   const status = await api('/api/status');
   $('opt').hidden = status.llm_mode !== 'live';
   $('import').elements.mode.options[1].disabled = !status.pdf;
+  $('import').querySelector('option[value=annual]').disabled = !status.pdf;
   if (!status.pdf) $('import').elements.mode.options[1].text = 'PDF 需安装 Poppler';
   $('topic').replaceChildren(
     ...status.topics.map((t) => new Option(t === 'case-moutai' ? '贵州茅台 · 历史案例' : t, t)),
@@ -160,7 +161,7 @@ function numbers() {
         diff(x.surprise),
       ]),
     )}
-    </article><article id="detail"><h2>${r.year} ${r.label} · ${r.unit}</h2>
+    </article>${quarterTable()}<article id="detail"><h2>${r.year} ${r.label} · ${r.unit}</h2>
     <p>样本截止于 ${r.cutoff ? r.cutoff + ' 之前' : report.asof + ' 当日'}。橙色表示距基准日超过 180 天，修订相对库内上一次同机构预测。</p>
     ${r.issues.map((x) => `<p class="warn">${esc(x)}</p>`).join('')}
     ${
@@ -283,8 +284,9 @@ async function inspect(ref) {
       ? esc(text)
       : esc(text.slice(0, i)) + '<mark>' + esc(quote) + '</mark>' + esc(text.slice(i + quote.length));
   $('original').innerHTML =
-    `<h3>${esc(d.title)}</h3><small>${doc?.pdf && page ? 'PDF 第 ' + page + ' 页 · ' : ''}SHA-256 · ${ref.id.slice(0, 16)}…</small>
-    ${/^https?:\/\//i.test(d.source) ? `<a target="_blank" rel="noopener noreferrer" href="${esc(d.source)}">打开原始链接 ↗</a>` : ''}
+    `<h3>${esc(d.title)}</h3><small>${(doc?.pdf || doc?.annual_digest) && page ? 'PDF 第 ' + page + ' 页 · ' : ''}SHA-256 · ${ref.id.slice(0, 16)}…</small>
+    ${doc?.annual_digest ? '<p>年报摘录 · 原件 SHA-256 ' + esc(doc.annual_digest) + '</p>' : ''}
+    ${/^https?:\/\//i.test(d.source) ? `<a target="_blank" rel="noopener noreferrer" href="${esc(doc?.annual_digest && page ? d.source.split('#')[0] + '#page=' + page : d.source)}">打开原始链接 ↗</a>` : ''}
     <pre>${content}</pre>`;
   $('source').showModal();
   $('original').querySelector('mark')?.scrollIntoView({ block: 'center' });
@@ -326,9 +328,16 @@ function save() {
     lines.push(
       `- ${c.claim}（${c.state}）· ${c.year} ${report.fields[c.key].join('/')} ${c.op} ${c.limit} ${ref(c.actual)}。反方解释 · ${c.counter}。${c.due} 核查 · ${c.next}`,
     );
+  if (report.insights.some((r) => r.category === 'quarters')) {
+    lines.push('## 分季核对');
+    for (const item of report.insights.filter((r) => r.category === 'quarters'))
+      lines.push(item.text + ' ' + item.refs.map((f) => ref(f) + ' p.' + f.page).join(' '));
+  }
   lines.push('## 证据索引');
   for (const d of report.documents)
-    lines.push(`- ${ref(d)} ${d.date} ${d.title} · ${d.path} · ${d.source} · SHA-256 ${d.id}`);
+    lines.push(
+      `- ${ref(d)} ${d.date} ${d.title} · ${d.path} · ${d.source} · SHA-256 ${d.id}${d.annual_digest ? ' · 原 PDF SHA-256 ' + d.annual_digest : ''}`,
+    );
   const blob = new Blob([lines.join('\n\n')], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -336,9 +345,19 @@ function save() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+let previewToken,
+  previewVersion = 0;
 function mode() {
   const f = $('import').elements,
-    m = f.mode.value;
+    annual = f.kind.value === 'annual';
+  previewToken = null;
+  ++previewVersion;
+  $('preview').replaceChildren();
+  $('import').querySelector('button').textContent = annual ? '提取并核对年报' : '保存并更新研究';
+  f.mode.options[0].disabled = annual;
+  if (annual && f.mode.value === 'text') f.mode.value = 'pdf';
+  f.mode.options[2].text = annual ? '公告 PDF 直链' : '网页正文';
+  const m = f.mode.value;
   $('plain').hidden = m !== 'text';
   f.text.required = m === 'text';
   $('pdf').hidden = m !== 'pdf';
@@ -347,14 +366,78 @@ function mode() {
   f.source.required = m === 'url';
   $('broker').hidden = f.kind.value !== 'broker';
   f.broker.required = !$('broker').hidden;
+  f.source.disabled = m === 'pdf';
+  f.title.parentElement.hidden = annual;
+  f.title.required = !annual;
+  $('annualHelp').hidden = !annual;
+  $('normalHelp').hidden = annual;
 }
+async function annualImport(form, data, input) {
+  const out = form.querySelector('output');
+  if (previewToken) {
+    const token = previewToken;
+    mode();
+    return api('/api/annual/confirm', { token });
+  }
+  const version = previewVersion;
+  const body = new FormData();
+  for (const key of ['topic_slug', 'report_date', 'company']) body.append(key, input[key]);
+  if (data.mode === 'pdf') body.append('pdf', data.pdf);
+  else body.append('url', data.source);
+  const result = await api('/api/annual/preview', body);
+  if (version !== previewVersion) throw Error('输入已变动，请重新提取。');
+  const { metrics, token, annual_digest } = result;
+  previewToken = token;
+  $('preview').innerHTML =
+    `<h3>${esc(data.company)} · ${metrics[0].year} 年报</h3><p>从 ${esc(input.report_date)} 起可见。请核对报告、页码及单位。</p>
+  ${table(
+    ['指标', '本期', '单位', '页码', '四季合计'],
+    metrics.map((f) => [
+      esc(f.label),
+      num(f.value),
+      esc(f.unit),
+      f.page,
+      f.quarters ? '已核平' : f.key === 'eps' ? '不适用' : '未核对',
+    ]),
+  )}
+  <details><summary>展开摘录和 PDF 指纹</summary><p>SHA-256 · ${esc(annual_digest)}</p>
+  ${metrics
+    .flatMap((f) => [f, f.quarters, f.explanation].filter(Boolean))
+    .map((f) => `<p>第 ${f.page} 页 · ${esc(f.quote)}</p>`)
+    .join('')}</details>
+  <p>仅保留以上财务摘录和文件指纹。未识别项目留空。请保留本地原件。</p>`;
+  form.querySelector('button').textContent = '确认入库';
+  out.textContent = '';
+  form.querySelector('button').scrollIntoView({ block: 'nearest' });
+}
+function quarterTable() {
+  const items = report.insights.filter((r) => r.category === 'quarters');
+  if (!items.length) return '';
+  return `<article><h2>分季兑现 · 亿元</h2><p>每行已与全年数核对。下行显示相对上年同季的增速，基数非正时留空。所有季度均在年报披露后可见。</p>${table(
+    ['年报 / 指标', 'Q1', 'Q2', 'Q3', 'Q4'],
+    items.map((r) => [
+      cite(r.refs[0], r.year + ' ' + r.label),
+      ...r.values.map((v, i) => num(v) + (r.changes.length ? '<br>' + diff(r.changes[i]) : '')),
+    ]),
+  )}${items
+    .filter((r) => r.factors)
+    .map(
+      (r) =>
+        `<details><summary>${r.year} 年归母净利润同比拆解 · 亿元</summary>${table(
+          ['季度', '合计变动', '收入贡献', '净利率贡献'],
+          r.factors.map((f, i) => ['Q' + (i + 1), num(f.delta), num(f.scale), num(f.margin)]),
+        )}${links(r.refs)}</details>`,
+    )
+    .join('')}</article>`;
+}
+
 function openForm() {
   const f = $('import').elements;
   const ticker = report?.topic_slug.match(/^company-(\d{6})$/)?.[1];
   f.ticker.value = ticker || '';
   f.company.value = ticker ? report.documents.find((d) => d.company)?.company || '' : '';
   f.report_date.max = today();
-  f.report_date.value = today();
+  f.report_date.value = f.kind.value === 'annual' ? '' : today();
   mode();
   $('upload').showModal();
 }
@@ -399,7 +482,10 @@ async function submit(form) {
       question: '归母净利润、每股收益、目标价与风险',
     };
     let result;
-    if (data.mode === 'pdf') {
+    if (data.kind === 'annual') {
+      result = await annualImport(form, data, input);
+      if (!result) return;
+    } else if (data.mode === 'pdf') {
       const body = new FormData();
       for (const [key, value] of Object.entries(input)) body.append(key, value);
       body.append('pdf', data.pdf);
@@ -449,7 +535,10 @@ document.addEventListener('click', async (e) => {
     if (['example', 'demo'].includes(b.id)) {
       b.disabled = true;
       notify('正在读取历史材料…');
-      if (!Array.from($('topic').options).some((o) => o.value === 'case-moutai'))
+      if (
+        !Array.from($('topic').options).some((o) => o.value === 'case-moutai') ||
+        (report?.topic_slug === 'case-moutai' && !report.insights.length && !report.future)
+      )
         await api('/api/example', {});
       tab = 'summary';
       await init('case-moutai');
@@ -480,7 +569,16 @@ document.addEventListener('click', async (e) => {
     if (['example', 'demo'].includes(b.id)) b.disabled = false;
   }
 });
-$('import').onchange = mode;
+$('import').oninput = (e) => {
+  const f = $('import').elements;
+  if (e.target === f.kind && f.kind.value === 'annual') f.report_date.value = '';
+  if (f.kind.value === 'annual' && e.target === f.source) {
+    const stamp = f.source.value.match(/\/(20\d\d-\d\d-\d\d)\//);
+    if (stamp) f.report_date.value = stamp[1];
+  }
+  mode();
+};
+$('upload').onclose = mode;
 $('topic').onchange = () => {
   tab = 'summary';
   refresh().catch((e) => notify(e.message));

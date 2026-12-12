@@ -138,6 +138,32 @@ test('research lifecycle with no key or pre-existing files', async (t) => {
   assert.equal(demo.documents.length, 7);
   assert.equal(demo.rows.find((r) => r.year === '2025' && r.key === 'profit').surprise, -12.746);
   assert.equal(demo.bridges.length, 1);
+  const quarters = demo.insights.find(
+    (r) => r.category === 'quarters' && r.year === '2025' && r.key === 'profit',
+  );
+  assert.equal(quarters.refs.length, 4);
+  assert.equal(quarters.refs[0].page, 7);
+  assert.equal(quarters.refs[1].page, 6);
+  assert.equal(quarters.deltas[3].toFixed(2), '-77.07');
+  assert.equal(quarters.changes[3].toFixed(2), '-30.34');
+  assert.equal(quarters.deltas.reduce((a, b) => a + b).toFixed(2), demo.bridges[0].delta.toFixed(2));
+  const before = await req('research/case-moutai?asof=2026-04-16');
+  assert.ok(before.insights.every((r) => r.year === '2024'));
+  const q4 = await req('query', {
+    topic_slug: 'case-moutai',
+    question: '2025年归母净利润哪个季度变化最大？',
+  });
+  assert.match(q4.query_answer, /最大的是 Q4/);
+  assert.match(q4.query_answer, /收入贡献/);
+  const cash = await req('query', { topic_slug: 'case-moutai', question: '2025年经营现金流为何下降？' });
+  assert.match(cash.query_answer, /公司说明/);
+  assert.match(cash.query_answer, /合并经营现金流净额同比 -33.46%/);
+  await req('annual/confirm', { token: 'missing' }, 422);
+  await req(
+    'annual/preview',
+    { topic_slug, company: '示例', report_date: '2026-03-30', url: 'https://example.com/report.pdf' },
+    400,
+  );
   const analysis = await req('query', {
     topic_slug: 'case-moutai',
     question: '2025年归母净利润预期差和预测修订',

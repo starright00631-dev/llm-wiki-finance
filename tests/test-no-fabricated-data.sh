@@ -228,13 +228,13 @@ fi
 
 # ─── G8: No hardcoded consensus data in server.js ────────────────────────
 # The /api/consensus/:ticker and /api/metrics/:ticker endpoints must call
-# the Python consensus engine (execFile('python', [CONSENSUS_SCRIPT, ...]))
+# the Python consensus engine (execFile(PYTHON, ['-c', pyCode], ...))
 # and return its parsed JSON output. They must NOT return hardcoded JSON
 # with values like target_price: 27.83, rating_distribution with literal
 # counts, or broker names embedded in the response body.
 #
 # This check extracts each consensus/metrics route handler and verifies:
-#   1. The handler calls execFile with 'python' (real backend invocation)
+#   1. The handler calls execFile with the configured Python interpreter (real backend invocation)
 #   2. The handler body does NOT contain hardcoded target_price values
 #      (e.g. "target_price: 27.83" or "target_price: 31.0")
 #   3. The handler body does NOT contain a hardcoded rating_distribution
@@ -262,18 +262,16 @@ for ROUTE in "/api/consensus/:ticker" "/api/metrics/:ticker"; do
     fi
     HANDLER=$(sed -n "${ROUTE_START},$((NEXT_ROUTE - 1))p" "$PROJECT_ROOT/web/server.js" 2>/dev/null)
 
-    # Check 1: handler must call execFile with 'python'
-    if ! printf '%s\n' "$HANDLER" | grep -q "execFile"; then
-        echo "FAIL: $ROUTE handler does not call execFile (must invoke Python consensus engine)"
+    # Check 1: handler must call execFile with the configured Python interpreter
+    ENGINE="compute_${ROUTE##*/api/}"
+    ENGINE="${ENGINE%%/*}"
+    FLAT=$(printf '%s' "$HANDLER" | tr -d '[:space:]')
+    if ! grep -Fq "execFile(PYTHON,['-c',pyCode]," <<<"$FLAT" ||
+       ! grep -Fq "from src.consensus.engine import $ENGINE;" <<<"$HANDLER" ||
+       ! grep -Fq "json.dumps($ENGINE(" <<<"$HANDLER"; then
+        echo "FAIL: $ROUTE must invoke $ENGINE through the configured Python interpreter"
         FAIL=1
         continue
-    fi
-    if ! printf '%s\n' "$HANDLER" | grep -q "'python'"; then
-        if ! printf '%s\n' "$HANDLER" | grep -q '"python"'; then
-            echo "FAIL: $ROUTE handler calls execFile but not with 'python' (hardcoded response?)"
-            FAIL=1
-            continue
-        fi
     fi
 
     # Check 2: no hardcoded target_price literal (digit . digit) inside the

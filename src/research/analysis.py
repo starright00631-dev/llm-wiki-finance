@@ -69,7 +69,13 @@ def metric(docs, year, key, asof):
             select(d, key, year) for d in actuals if d["date"] == actuals[-1]["date"]
         ]
         if all(last) and len({v["value"] for v in last}) == 1:
-            actual = last[0]
+            actual = max(last, key=lambda v: bool(v.get("quarters")))
+            quarter_values = {
+                tuple(v["quarters"]["values"]) for v in last if v.get("quarters")
+            }
+            if len(quarter_values) > 1:
+                actual.pop("quarters", None)
+                issues.append("分季度披露值冲突，暂停季度比较")
         else:
             issues.append("披露值冲突，待人工核对")
         if actuals[-1]["date"] != cutoff:
@@ -101,6 +107,17 @@ def metric(docs, year, key, asof):
     )
 
 
+def factors(p0, p1, r0, r1):
+    m0, m1 = p0 / r0, p1 / r1
+    return dict(
+        delta=p1 - p0,
+        scale=(r1 - r0) * m0,
+        margin=r1 * (m1 - m0),
+        old_margin=m0 * 100,
+        new_margin=m1 * 100,
+    )
+
+
 def bridge(rows, year):
     """Exact two-factor bridge using attributable profit / operating revenue, not gross margin."""
 
@@ -114,19 +131,105 @@ def bridge(rows, year):
     r0, r1 = get("revenue", prev), get("revenue", year)
     if not all((p0, p1, r0, r1)) or min(r0["value"], r1["value"]) <= 0:
         return None
-    m0, m1 = p0["value"] / r0["value"], p1["value"] / r1["value"]
     c0, c1 = get("cash", prev), get("cash", year)
     return dict(
         year=year,
-        delta=p1["value"] - p0["value"],
-        scale=(r1["value"] - r0["value"]) * m0,
-        margin=r1["value"] * (m1 - m0),
-        old_margin=m0 * 100,
-        new_margin=m1 * 100,
+        **factors(p0["value"], p1["value"], r0["value"], r1["value"]),
         cash_change=change(c1["value"], c0["value"]) if c0 and c1 else None,
         profit_change=change(p1["value"], p0["value"]),
         sources=[v for v in (p0, p1, r0, r1, c0, c1) if v],
     )
+
+
+def filing_insights(rows):
+    """Decompose the change using only matching, reconciled disclosures available as of today."""
+    actuals = {(r["year"], r["key"]): r["actual"] for r in rows if r["actual"]}
+    results = []
+    for (year, key), fact in actuals.items():
+        prev = str(int(year) - 1)
+        old = actuals.get((prev, key))
+        label = FIELDS[key][0]
+
+        def add(category, text, refs, **details):
+            results.append(
+                dict(
+                    year=year,
+                    key=key,
+                    label=label,
+                    category=category,
+                    text=text,
+                    refs=refs,
+                    **details,
+                )
+            )
+
+        if fact.get("explanation"):
+            note = fact["explanation"]
+            add(
+                "management",
+                year + " 年公司说明 · " + note["quote"].split(" ", 3)[-1],
+                [dict(note, id=fact["id"], date=fact["date"])],
+            )
+        if key == "profit" and old:
+            a0 = actuals.get((prev, "adjusted"))
+            a1 = actuals.get((year, "adjusted"))
+            if a0 and a1 and a0["id"] == old["id"] and a1["id"] == fact["id"]:
+                delta = fact["value"] - old["value"]
+                recurring = a1["value"] - a0["value"]
+                add(
+                    "adjustment",
+                    f"{year} 年归母净利润同比变动 {delta:+,.2f} 亿元，扣非归母净利润变动 {recurring:+,.2f} 亿元，两者差额变动 {delta - recurring:+,.2f} 亿元。",
+                    [old, fact, a0, a1],
+                )
+        if not fact.get("quarters"):
+            continue
+        now = dict(fact["quarters"], date=fact["date"], id=fact["id"])
+        values = now["values"]
+        text = (
+            f"{year} 年{label} Q1 至 Q4 分别为 "
+            + "、".join(f"{v:,.2f}" for v in values)
+            + " 亿元。"
+        )
+        refs = [now]
+        details = dict(values=values, changes=[], deltas=[])
+        if old and old.get("quarters"):
+            before = dict(old["quarters"], date=old["date"], id=old["id"])
+            refs.append(before)
+            deltas = [round(x - y, 8) for x, y in zip(values, before["values"])]
+            changes = [change(x, y) for x, y in zip(values, before["values"])]
+            details.update(changes=changes, deltas=deltas)
+            text += (
+                "各季同比增减额依次为 "
+                + "、".join(f"{v:+,.2f}" for v in deltas)
+                + " 亿元。"
+            )
+            largest = max(abs(v) for v in deltas)
+            unique = largest and sum(abs(v) == largest for v in deltas) == 1
+            if unique:
+                i = next(i for i, v in enumerate(deltas) if abs(v) == largest)
+                text += f"绝对变动最大的是 Q{i + 1}，其余三季合计 {sum(deltas) - deltas[i]:+,.2f} 亿元。"
+            if key == "profit":
+                r0, r1 = actuals.get((prev, "revenue")), actuals.get((year, "revenue"))
+                if all(
+                    r and r.get("quarters") and r["id"] == p["id"]
+                    for r, p in ((r0, old), (r1, fact))
+                ):
+                    sales0, sales1 = r0["quarters"]["values"], r1["quarters"]["values"]
+                    if min(sales0 + sales1) > 0:
+                        parts = [
+                            factors(*v)
+                            for v in zip(before["values"], values, sales0, sales1)
+                        ]
+                        details["factors"] = parts
+                        refs.extend(
+                            dict(r["quarters"], date=r["date"], id=r["id"])
+                            for r in (r0, r1)
+                        )
+                        if unique:
+                            f = parts[i]
+                            text += f"按上年同季归母净利率拆解 Q{i + 1}，收入贡献 {f['scale']:+,.2f} 亿元，归母净利率从 {f['old_margin']:.2f}% 变为 {f['new_margin']:.2f}%，贡献 {f['margin']:+,.2f} 亿元。这是算术分解。"
+        add("quarters", text, refs, **details)
+    return results
 
 
 def evaluate(rule, rows, asof):
@@ -179,6 +282,7 @@ def research(docs, asof, rules=()):
         future=future,
         rows=rows,
         bridges=bridges,
+        insights=filing_insights(rows),
         checks=checks,
         fields={k: v[:2] for k, v in FIELDS.items()},
         documents=[{k: v for k, v in d.items() if k != "body"} for d in docs],

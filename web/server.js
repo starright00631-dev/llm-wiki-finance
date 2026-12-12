@@ -263,14 +263,14 @@ async function validateUrlSafe(urlStr) {
 }
 
 // Pin the validated address and reject redirects. Keep the byte cap active while streaming.
-function fetchArticle({parsed, address}) {
+function fetchArticle({parsed, address}, pdf = false) {
   return new Promise((resolve, reject) => {
     const client = parsed.protocol === 'https:' ? require('https') : require('http');
     const request = client.get(parsed, {
       agent: false, signal: AbortSignal.timeout(URL_FETCH_TIMEOUT_MS),
       lookup: (_host, opts, cb) => opts.all ? cb(null, [address]) : cb(null, address.address, address.family),
     }, res => {
-      if (res.statusCode !== 200 || !/^text\/(plain|html)/i.test(res.headers['content-type'] || '')) {
+      if (res.statusCode !== 200 || (!pdf && !/^text\/(plain|html)/i.test(res.headers['content-type'] || ''))) {
         res.destroy();
         return reject(Object.assign(new Error('请使用直接返回正文的网页地址'), {status: 422}));
       }
@@ -279,13 +279,13 @@ function fetchArticle({parsed, address}) {
       res.on('error', reject);
       res.on('data', chunk => {
         size += chunk.length;
-        if (size > MAX_URL_CONTENT_BYTES) {
+        if (size > (pdf ? MAX_PDF_BYTES : MAX_URL_CONTENT_BYTES)) {
           res.destroy();
-          return reject(Object.assign(new Error('网页过大'), {status: 413}));
+          return reject(Object.assign(new Error(pdf ? '年报超过 10 MB' : '网页过大'), {status: 413}));
         }
         chunks.push(chunk);
       });
-      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      res.on('end', () => resolve(pdf ? Buffer.concat(chunks) : Buffer.concat(chunks).toString('utf8')));
     });
     request.on('error', reject);
   });
@@ -807,6 +807,54 @@ router.get('/api/wiki/:topic_slug', async (ctx) => {
     console.error('[wiki] error:', err);
   }
 });
+
+// Keep only the reviewed excerpt, never the binary. A token binds all preview fields.
+const pendingAnnual = new Map();
+router.post('/api/annual/preview', upload.single('pdf'), async ctx => {
+  const b = ctx.request.body || {};
+  if (!/^company-\d{6}$/.test(b.topic_slug) || !b.company || !b.report_date)
+    ctx.throw(400, '请提供公司、代码及公告日期');
+  if (!pdfReady) ctx.throw(422, '未安装 pdftotext，请安装 Poppler');
+  let buffer = ctx.file?.buffer;
+  let source = 'UPLOAD';
+  if (buffer && b.url) ctx.throw(400, '请只提供一个年报来源');
+  budget(ctx);
+  if (!buffer) {
+    const official = /^https:\/\/(?:static\.cninfo\.com\.cn\/finalpage\/|(?:big5\.sse\.com\.cn\/site\/cht\/)?www\.sse\.com\.cn\/disclosure\/listedinfo\/announcement\/c\/new\/)(\d{4}-\d\d-\d\d)\/[\w-]+\.[pP][dD][fF]$/;
+    source = String(b.url || '').trim().replace(/#page=\d+$/, '');
+    const match = source.match(official);
+    if (!match || source.length > MAX_URL_LENGTH) ctx.throw(400, '请上传文件或使用上交所、巨潮资讯的公告 PDF 直链');
+    if (b.report_date !== match[1]) ctx.throw(422, '公告路径日期与填写日期不一致，请核实或上传本地文件');
+    const checked = await validateUrlSafe(source);
+    if (!checked.safe) ctx.throw(422, '无法验证公告地址，请下载后上传文件');
+    try {
+      buffer = await fetchArticle(checked, true);
+    } catch (err) {
+      if (err.status === 413) throw err;
+      ctx.throw(422, '无法获取公告直链，请下载后上传文件');
+    }
+  }
+  if (buffer.subarray(0,4).toString() !== '%PDF') ctx.throw(422, '来源未返回 PDF，请检查文件或上传本地年报');
+  const {topic_slug, company, report_date} = b;
+  const {text, metrics, annual_digest} = await runWorker({
+    op:'annual_preview', topic_slug, report_date, pdf:buffer.toString('base64')
+  });
+  const token = require('node:crypto').randomUUID();
+  if (pendingAnnual.size >= 20) pendingAnnual.delete(pendingAnnual.keys().next().value);
+  pendingAnnual.set(token, {topic_slug, company, report_date, text, annual_digest, source, kind:'filing',
+    title: company + ' ' + metrics[0].year + ' 年报 · 主要财务数据摘录', broker:''});
+  setTimeout(() => pendingAnnual.delete(token), 600000).unref();
+  ctx.body = {token, metrics, annual_digest};
+});
+
+router.post('/api/annual/confirm', async ctx => {
+  const token = ctx.request.body?.token;
+  const item = pendingAnnual.get(token);
+  if (!item) ctx.throw(422, '预览无效或已过期，请重新读取年报');
+  pendingAnnual.delete(token);
+  await ingest(ctx, item);
+});
+
 
 router.post('/api/upload', upload.single('pdf'), async ctx => {
   const file = ctx.file;

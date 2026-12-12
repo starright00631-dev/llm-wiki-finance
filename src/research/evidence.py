@@ -16,6 +16,11 @@ FIELDS = {
         "亿元",
         r"归属母公司净利润|归属于上市公司股东的净利润|归母净利(?:润)?",
     ),
+    "adjusted": (
+        "扣非归母净利润",
+        "亿元",
+        r"扣非归母净利润|归属于上市公司股东的扣除非经常性损益的净利润",
+    ),
     "cash": (
         "经营现金流净额",
         "亿元",
@@ -153,10 +158,12 @@ def facts(body, kind):
                 ):
                     continue
                 if re.search(
-                    r"美元|港元|港币|USD|HKD|扣非|若|假如|如果|假设|情景|上限|下限",
+                    r"美元|港元|港币|USD|HKD|若|假如|如果|假设|情景|上限|下限",
                     quote,
                     re.I,
                 ):
+                    continue
+                if "扣非" in quote and key != "adjusted":
                     continue
                 years = re.findall(YEAR, before, re.I)
                 if key != "target" and (
@@ -197,6 +204,8 @@ def facts(body, kind):
 
 
 def read_document(path: Path, topic: Path):
+    from .annual import read_annual
+
     data = path.read_bytes()
     text = data.decode("utf-8")
     body = strip_frontmatter(text).strip("\r\n")
@@ -220,7 +229,8 @@ def read_document(path: Path, topic: Path):
         source=fm.get("source", ""),
         company=fm.get("company", ""),
         pdf=path.with_suffix(".pdf").is_file(),
-        facts=list(facts(body, kind)),
+        annual_digest=fm.get("annual_digest", ""),
+        facts=read_annual(body) if fm.get("annual_digest") else list(facts(body, kind)),
         body=body,
     )
 
