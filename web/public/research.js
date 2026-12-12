@@ -52,6 +52,7 @@ function notify(message = '') {
 }
 async function init(slug, asof) {
   const status = await api('/api/status');
+  if (/^company-\d{6}$/.test(slug) && !status.topics.includes(slug)) status.topics.unshift(slug);
   $('opt').hidden = status.llm_mode !== 'live';
   $('import').elements.mode.options[1].disabled = !status.pdf;
   $('import').querySelector('option[value=annual]').disabled = !status.pdf;
@@ -78,6 +79,8 @@ async function refresh() {
   const next = await api(`/api/research/${encodeURIComponent(slug)}?asof=${asof}`);
   if (n !== serial) return;
   report = next;
+  const refCode=slug.match(/^company-(\d{6})$/)?.[1]
+  $('backLab').href=refCode?'/terminal.html?tab=company&code='+refCode+'&asof='+report.asof:'/terminal.html';
   estimates = null;
   refs = [];
   index = Math.max(
@@ -435,7 +438,7 @@ function openForm() {
   const f = $('import').elements;
   const ticker = report?.topic_slug.match(/^company-(\d{6})$/)?.[1];
   f.ticker.value = ticker || '';
-  f.company.value = ticker ? report.documents.find((d) => d.company)?.company || '' : '';
+  f.company.value = ticker ? report.documents.find((d) => d.company)?.company || (params.get('ticker')===ticker?params.get('name'):'') || '' : '';
   f.report_date.max = today();
   f.report_date.value = f.kind.value === 'annual' ? '' : today();
   mode();

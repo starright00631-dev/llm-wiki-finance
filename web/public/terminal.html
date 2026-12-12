@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Marcus · 投研终端</title>
+    <link rel="stylesheet" href="lab/terminal.css" />
+    <script defer src="lab/engine.js"></script>
+    <script defer src="lab/terminal.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><b>Μ</b> Marcus <span>投研终端</span></div>
+      <div class="tools">
+        <label>研究时点 <input type="date" id="asof" /></label><button id="latest">最新</button
+        ><a href="research.html">研报与预期 ↗</a><button id="data">数据管理</button>
+      </div>
+    </header>
+    <nav id="nav"></nav>
+    <main>
+      <div class="controls">
+        <select id="period" aria-label="报告期"></select
+        ><select id="mode" aria-label="财务口径">
+          <option value="ytd">年初至今</option>
+          <option value="single">单季</option></select
+        ><select id="sector" aria-label="行业"></select
+        ><select id="ticker" aria-label="研究对象"></select
+        ><span id="stamp"></span><button id="download">导出研究底稿 ↓</button>
+      </div>
+      <div id="message" role="status"></div>
+      <section id="view"><p>正在校验财报…</p></section>
+      <footer>
+        仅覆盖样本披露 · 金额默认亿元人民币 · 红涨绿跌 · 横线表示缺数或不可比 · 情景及监测条件由研究者设定
+      </footer>
+    </main>
+    <dialog id="drawer">
+      <div class="close"><strong id="title"></strong><button id="close">关闭 ×</button></div>
+      <div id="inside"></div>
+    </dialog>
+  </body>
+</html>

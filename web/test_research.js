@@ -74,6 +74,13 @@ test('research lifecycle with no key or pre-existing files', async (t) => {
     return result;
   }
   assert.deepEqual((await req('status')).topics, []);
+  const interim = await req('panel?asof=2026-09-30');
+  assert.equal(interim.period, '2026Q2');
+  assert.equal(interim.rows.length, 13);
+  assert.ok(interim.rows.every((r) => r.filed <= '2026-09-30'));
+  const later = await req('panel?asof=2026-11-01&period=2026Q3&mode=single');
+  assert.equal(later.rows.find((r) => r.code === '000333').ag, -15.7);
+  await req('panel?asof=2026-02-31', null, 400);
   const topic_slug = 'company-123456';
   const base = {
     topic_slug,
@@ -171,12 +178,7 @@ test('research lifecycle with no key or pre-existing files', async (t) => {
   assert.match(analysis.query_answer, /-12.75%/);
   assert.match(analysis.query_answer, /-3.81%/);
   assert.ok(analysis.calculations.every((c) => c.refs.length >= 2));
-  const raw = path.join(
-    root,
-    'topics',
-    topic_slug,
-    rep.documents.find((d) => d.broker === '乙证券').path,
-  );
+  const raw = path.join(root, 'topics', topic_slug, rep.documents.find((d) => d.broker === '乙证券').path);
   await fs.appendFile(raw, '\n正文变更');
   const changed = await req('research/' + topic_slug);
   assert.equal(changed.rows[0].n, 1);
